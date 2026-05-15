@@ -1,0 +1,23 @@
+@import "tailwindcss";
+
+@theme {
+  --color-primary: #6B3FA0; /* Professional Purple */
+  --color-primary-dark: #4C2B75;
+  --color-secondary: #9B6FD6;
+  --color-accent: #F4845F;
+  --color-background: #F8FAFB;
+  --color-surface: #FFFFFF;
+  --color-text-primary: #1A1F2E;
+  --color-text-muted: #6B7280;
+  --color-success: #10B981;
+  --color-warning: #F59E0B;
+  --color-danger: #EF4444;
+
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer base {
+  body {
+    @apply bg-background text-text-primary font-sans;
+  }
+}
