@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer 
 } from 'recharts';
@@ -9,30 +9,167 @@ import {
 } from 'lucide-react';
 
 const RecoveryTracker = () => {
-  const [checklist, setChecklist] = useState([
-    { id: 1, label: 'Morning Medicine (Atorvastatin)', time: '08:00 AM', done: true, icon: <Pill /> },
-    { id: 2, label: '30 min Morning Walk', time: '07:00 AM', done: true, icon: <Dumbbell /> },
-    { id: 3, label: 'Water Intake (2L target)', time: 'Throughout day', done: false, icon: <Droplets /> },
-    { id: 4, label: 'Evening Medicine (Aspirin)', time: '08:00 PM', done: false, icon: <Pill /> },
-  ]);
-
+  const [plans, setPlans] = useState([]);
+  const [checklist, setChecklist] = useState([]);
   const [moodLog, setMoodLog] = useState('');
+  const [recoveryTrend, setRecoveryTrend] = useState([]);
+  const [loading, setLoading] = useState(true);
 
-  const recoveryData = [
-    { day: 'Mon', score: 65 },
-    { day: 'Tue', score: 70 },
-    { day: 'Wed', score: 68 },
-    { day: 'Thu', score: 85 },
-    { day: 'Fri', score: 82 },
-    { day: 'Sat', score: 90 },
-    { day: 'Sun', score: 95 },
-  ];
+  const fetchRecoveryData = async () => {
+    try {
+      const user = JSON.parse(localStorage.getItem('user'));
+      const token = user?.token;
+      const userId = user?.id || user?._id || 'guest';
+      if (!token) return;
 
-  const toggleTask = (id) => {
-    setChecklist(checklist.map(t => t.id === id ? { ...t, done: !t.done } : t));
+      // 1. Fetch Recovery Plans
+      const plansRes = await fetch('http://localhost:5000/api/patient/recovery-plans', {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      let activePlans = [];
+      if (plansRes.ok) {
+        activePlans = await plansRes.json();
+        setPlans(activePlans);
+      }
+
+      const todayDateStr = new Date().toDateString();
+
+      // Map description of first plan or all plans into a checklist
+      if (activePlans.length > 0) {
+        const tasks = activePlans.flatMap((p, pIdx) => {
+          const items = p.description ? p.description.split(/,|\n/).map(i => i.trim()).filter(Boolean) : [];
+          return items.map((item, idx) => {
+            const storageKey = `task-${userId}-${item}-${todayDateStr}`;
+            const isDone = localStorage.getItem(storageKey) === 'true';
+            return {
+              id: `${pIdx}-${idx}`,
+              label: item,
+              time: 'Daily target',
+              done: isDone,
+              icon: item.toLowerCase().includes('medicine') || item.toLowerCase().includes('pill') ? <Pill className="w-5 h-5" /> : (item.toLowerCase().includes('exercise') || item.toLowerCase().includes('walk') ? <Dumbbell className="w-5 h-5" /> : <Activity className="w-5 h-5" />)
+            };
+          });
+        });
+        setChecklist(tasks);
+      } else {
+        // Default fallbacks if no recovery plan assigned
+        const defaultItems = [
+          { label: 'Stay hydrated (8 glasses water)', time: 'Throughout day', icon: <Droplets className="w-5 h-5" /> },
+          { label: 'Moderate physical exercise (30 mins walk)', time: 'Daily', icon: <Activity className="w-5 h-5" /> }
+        ];
+        const tasks = defaultItems.map((item, idx) => {
+          const storageKey = `task-${userId}-${item.label}-${todayDateStr}`;
+          const isDone = localStorage.getItem(storageKey) === 'true';
+          return {
+            id: idx + 1,
+            label: item.label,
+            time: item.time,
+            done: isDone,
+            icon: item.icon
+          };
+        });
+        setChecklist(tasks);
+      }
+
+      // 2. Fetch Wellness Stats
+      const dbRes = await fetch('http://localhost:5000/api/patient/dashboard', {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      if (dbRes.ok) {
+        const data = await dbRes.json();
+        const trend = data.healthStats.map(stat => ({
+          day: stat.dayName || new Date(stat.createdAt).toLocaleDateString(undefined, { weekday: 'short' }),
+          score: stat.recovery || 75
+        }));
+        setRecoveryTrend(trend);
+      }
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const progress = Math.round((checklist.filter(t => t.done).length / checklist.length) * 100);
+  useEffect(() => {
+    fetchRecoveryData();
+
+    // Clean up old local storage checklist keys from previous days
+    try {
+      const user = JSON.parse(localStorage.getItem('user'));
+      const userId = user?.id || user?._id || 'guest';
+      const todayDateStr = new Date().toDateString();
+      const prefix = `task-${userId}-`;
+      
+      const keysToRemove = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && key.startsWith(prefix) && !key.endsWith(todayDateStr)) {
+          keysToRemove.push(key);
+        }
+      }
+      keysToRemove.forEach(key => localStorage.removeItem(key));
+    } catch (e) {
+      console.error('Local storage cleanup failed:', e);
+    }
+  }, []);
+
+  const toggleTask = (id) => {
+    const todayDateStr = new Date().toDateString();
+    const user = JSON.parse(localStorage.getItem('user'));
+    const userId = user?.id || user?._id || 'guest';
+
+    setChecklist(prevChecklist => {
+      return prevChecklist.map(t => {
+        if (t.id === id) {
+          const nextDone = !t.done;
+          const storageKey = `task-${userId}-${t.label}-${todayDateStr}`;
+          localStorage.setItem(storageKey, nextDone ? 'true' : 'false');
+          return { ...t, done: nextDone };
+        }
+        return t;
+      });
+    });
+  };
+
+  const handleSubmitDailyLog = async () => {
+    if (!moodLog) {
+      alert('Please enter your daily feeling / notes.');
+      return;
+    }
+
+    try {
+      const user = JSON.parse(localStorage.getItem('user'));
+      const token = user?.token;
+
+      const res = await fetch('http://localhost:5000/api/patient/mindspace', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          mood: 4, // neutral-good default
+          recovery: progress,
+          dayName: new Date().toLocaleDateString(undefined, { weekday: 'short' }),
+          note: moodLog
+        })
+      });
+
+      if (res.ok) {
+        alert('Daily recovery data successfully logged!');
+        setMoodLog('');
+        fetchRecoveryData();
+      } else {
+        alert('Failed to log recovery data');
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const progress = checklist.length > 0 
+    ? Math.round((checklist.filter(t => t.done).length / checklist.length) * 100)
+    : 0;
 
   return (
     <div className="p-6 lg:p-10 bg-background min-h-screen">
@@ -54,16 +191,6 @@ const RecoveryTracker = () => {
           </div>
         </div>
 
-        {/* Warning Banner */}
-        <div className="mb-10 p-4 bg-rose-50 border border-rose-100 rounded-2xl flex items-center gap-4 animate-bounce-subtle">
-          <div className="w-10 h-10 bg-rose-100 text-rose-600 rounded-full flex items-center justify-center shrink-0">
-            <AlertTriangle className="w-5 h-5" />
-          </div>
-          <p className="text-rose-900 font-medium">
-            <span className="font-bold">Missing Check-ins:</span> You haven't logged your recovery data for 2 consecutive days. Consistent tracking helps your doctor monitor progress.
-          </p>
-        </div>
-
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
           
           {/* Left: Daily Checklist */}
@@ -71,45 +198,54 @@ const RecoveryTracker = () => {
             <div className="bg-white p-8 rounded-[2.5rem] border border-gray-100 shadow-sm">
               <div className="flex justify-between items-center mb-8">
                 <h3 className="text-xl font-bold text-text-primary">Daily Checklist</h3>
-                <span className="text-sm font-bold text-primary">Oct 24, 2025</span>
+                <span className="text-sm font-bold text-primary">
+                  {new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+                </span>
               </div>
               
-              <div className="space-y-4">
-                {checklist.map((task) => (
-                  <button
-                    key={task.id}
-                    onClick={() => toggleTask(task.id)}
-                    className={`w-full flex items-center justify-between p-5 rounded-2xl border-2 transition-all group ${task.done ? 'bg-success/5 border-success/20' : 'bg-white border-gray-50 hover:border-primary/20'}`}
-                  >
-                    <div className="flex items-center gap-4 text-left">
-                      <div className={`w-12 h-12 rounded-xl flex items-center justify-center transition-all ${task.done ? 'bg-success text-white' : 'bg-gray-100 text-text-muted group-hover:bg-primary/10 group-hover:text-primary'}`}>
-                        {task.icon}
+              {loading ? (
+                <div className="text-center py-10">Loading plans...</div>
+              ) : (
+                <div className="space-y-4">
+                  {checklist.map((task) => (
+                    <button
+                      key={task.id}
+                      onClick={() => toggleTask(task.id)}
+                      className={`w-full flex items-center justify-between p-5 rounded-2xl border-2 transition-all group ${task.done ? 'bg-success/5 border-success/20' : 'bg-white border-gray-50 hover:border-primary/20'}`}
+                    >
+                      <div className="flex items-center gap-4 text-left">
+                        <div className={`w-12 h-12 rounded-xl flex items-center justify-center transition-all ${task.done ? 'bg-success text-white' : 'bg-gray-100 text-text-muted group-hover:bg-primary/10 group-hover:text-primary'}`}>
+                          {task.icon}
+                        </div>
+                        <div>
+                          <p className={`font-bold transition-all ${task.done ? 'text-success line-through opacity-70' : 'text-text-primary'}`}>{task.label}</p>
+                          <p className="text-xs text-text-muted font-medium">{task.time}</p>
+                        </div>
                       </div>
-                      <div>
-                        <p className={`font-bold transition-all ${task.done ? 'text-success line-through opacity-70' : 'text-text-primary'}`}>{task.label}</p>
-                        <p className="text-xs text-text-muted font-medium">{task.time}</p>
-                      </div>
-                    </div>
-                    {task.done ? (
-                      <CheckCircle2 className="w-7 h-7 text-success" />
-                    ) : (
-                      <Circle className="w-7 h-7 text-gray-200 group-hover:text-primary/30" />
-                    )}
-                  </button>
-                ))}
-              </div>
+                      {task.done ? (
+                        <CheckCircle2 className="w-7 h-7 text-success" />
+                      ) : (
+                        <Circle className="w-7 h-7 text-gray-200 group-hover:text-primary/30" />
+                      )}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Symptom Log */}
             <div className="bg-white p-8 rounded-[2.5rem] border border-gray-100 shadow-sm">
-              <h3 className="text-xl font-bold text-text-primary mb-6">Symptom Log</h3>
+              <h3 className="text-xl font-bold text-text-primary mb-6">Symptom & Wellness Log</h3>
               <textarea 
-                placeholder="How are you feeling today? Any new symptoms or concerns?"
+                placeholder="How are you feeling today? Any concerns to log for your recovery compliance?"
                 className="w-full p-5 rounded-2xl bg-background border-none focus:ring-2 focus:ring-primary/20 outline-none transition-all h-32 mb-6"
                 value={moodLog}
                 onChange={(e) => setMoodLog(e.target.value)}
               />
-              <button className="w-full py-4 bg-primary text-white font-bold rounded-2xl shadow-lg shadow-primary/20 hover:bg-primary/90 transition-all">
+              <button 
+                onClick={handleSubmitDailyLog}
+                className="w-full py-4 bg-primary text-white font-bold rounded-2xl shadow-lg shadow-primary/20 hover:bg-primary/90 transition-all"
+              >
                 Submit Daily Log
               </button>
             </div>
@@ -121,39 +257,39 @@ const RecoveryTracker = () => {
               <div className="flex justify-between items-center mb-8">
                 <div>
                   <h3 className="text-xl font-bold text-text-primary">Recovery Trend</h3>
-                  <p className="text-xs text-text-muted font-bold uppercase tracking-widest mt-1">Overall Health Score</p>
-                </div>
-                <div className="flex items-center gap-1 text-success bg-success/10 px-3 py-1 rounded-lg">
-                  <TrendingUp className="w-4 h-4" />
-                  <span className="text-sm font-bold">+12%</span>
+                  <p className="text-xs text-text-muted font-bold uppercase tracking-widest mt-1">Adherence Score</p>
                 </div>
               </div>
 
               <div className="h-[250px] w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={recoveryData}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />
-                    <XAxis 
-                      dataKey="day" 
-                      axisLine={false} 
-                      tickLine={false} 
-                      tick={{fill: '#64748B', fontSize: 12}}
-                      dy={10}
-                    />
-                    <YAxis hide domain={[0, 100]} />
-                    <Tooltip 
-                      contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)' }}
-                    />
-                    <Line 
-                      type="monotone" 
-                      dataKey="score" 
-                      stroke="#6B3FA0" 
-                      strokeWidth={4} 
-                      dot={{ r: 6, fill: '#6B3FA0', stroke: '#fff', strokeWidth: 2 }} 
-                      activeDot={{ r: 8 }} 
-                    />
-                  </LineChart>
-                </ResponsiveContainer>
+                {recoveryTrend.length === 0 ? (
+                  <div className="text-center py-20 text-sm text-text-muted">No trend data yet. Complete check-ins to see details.</div>
+                ) : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={recoveryTrend}>
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />
+                      <XAxis 
+                        dataKey="day" 
+                        axisLine={false} 
+                        tickLine={false} 
+                        tick={{fill: '#64748B', fontSize: 12}}
+                        dy={10}
+                      />
+                      <YAxis hide domain={[0, 100]} />
+                      <Tooltip 
+                        contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)' }}
+                      />
+                      <Line 
+                        type="monotone" 
+                        dataKey="score" 
+                        stroke="#6B3FA0" 
+                        strokeWidth={4} 
+                        dot={{ r: 6, fill: '#6B3FA0', stroke: '#fff', strokeWidth: 2 }} 
+                        activeDot={{ r: 8 }} 
+                      />
+                    </LineChart>
+                  </ResponsiveContainer>
+                )}
               </div>
             </div>
 
@@ -161,24 +297,27 @@ const RecoveryTracker = () => {
             <div className="grid grid-cols-2 gap-6">
               <div className="bg-primary p-6 rounded-3xl text-white">
                 <History className="w-8 h-8 opacity-50 mb-4" />
-                <div className="text-3xl font-bold mb-1">14</div>
-                <div className="text-xs opacity-70 font-bold uppercase tracking-wider">Days Streak</div>
+                <div className="text-3xl font-bold mb-1">{recoveryTrend.length || 0}</div>
+                <div className="text-xs opacity-70 font-bold uppercase tracking-wider">Total Check-ins</div>
               </div>
               <div className="bg-secondary p-6 rounded-3xl text-white">
                 <Calendar className="w-8 h-8 opacity-50 mb-4" />
-                <div className="text-3xl font-bold mb-1">2</div>
+                <div className="text-3xl font-bold mb-1">0</div>
                 <div className="text-xs opacity-70 font-bold uppercase tracking-wider">Missed Logs</div>
               </div>
             </div>
 
-            <div className="bg-white p-8 rounded-[2.5rem] border border-gray-100 shadow-sm">
-              <h4 className="font-bold text-text-primary mb-4">Doctor's Note</h4>
-              <p className="text-sm text-text-muted italic leading-relaxed">
-                "John, your recovery is looking good. Ensure you maintain the walking routine and stay hydrated. We'll review your progress next week."
-                <br />
-                <span className="font-bold text-primary not-italic mt-2 block">— Dr. Sarah Smith</span>
-              </p>
-            </div>
+            {/* Doctor's Note */}
+            {plans.length > 0 && plans[0].description && (
+              <div className="bg-white p-8 rounded-[2.5rem] border border-gray-100 shadow-sm">
+                <h4 className="font-bold text-text-primary mb-4">Doctor's Plan Directives</h4>
+                <p className="text-sm text-text-muted italic leading-relaxed">
+                  "{plans[0].description}"
+                  <br />
+                  <span className="font-bold text-primary not-italic mt-2 block">— Dr. {plans[0].doctor?.name || 'CareLoop Specialist'}</span>
+                </p>
+              </div>
+            )}
           </div>
 
         </div>

@@ -9,6 +9,14 @@ const Navbar = () => {
   const location = useLocation();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
+  const handleProfileClick = () => {
+    if (user?.role === 'doctor') {
+      navigate('/doctor/profile');
+    } else {
+      navigate('/patient/profile');
+    }
+  };
+
   const guestLinks = [
     { name: 'Features', path: '/features' },
     { name: 'How It Works', path: '/how-it-works' },
@@ -68,20 +76,21 @@ const Navbar = () => {
           </Link>
 
           {/* Desktop Navigation */}
-          <div className="hidden lg:flex items-center gap-1 bg-gray-50/50 p-1.5 rounded-2xl border border-gray-100">
+          <div className="hidden lg:flex items-center gap-8 px-6 py-2">
             {activeLinks.map((link) => {
               const isActive = location.pathname === link.path;
               return (
                 <Link
                   key={link.name}
                   to={link.path}
-                  className={`px-5 py-2 rounded-xl text-sm font-bold transition-all ${
-                    isActive 
-                    ? 'bg-white text-primary shadow-sm border border-gray-100' 
-                    : 'text-text-muted hover:text-primary hover:bg-white/50'
+                  className={`relative py-2 text-sm font-bold transition-all group ${
+                    isActive ? 'text-primary' : 'text-text-muted hover:text-primary'
                   }`}
                 >
                   {link.name}
+                  <span className={`absolute bottom-0 left-0 h-0.5 bg-primary transition-all duration-300 ${
+                    isActive ? 'w-full' : 'w-0 group-hover:w-full'
+                  }`} />
                 </Link>
               );
             })}
@@ -91,13 +100,23 @@ const Navbar = () => {
           <div className="hidden lg:flex items-center gap-4">
             {isLoggedIn ? (
               <div className="flex items-center gap-3 pl-4 border-l border-gray-100">
-                <div className="text-right hidden xl:block">
-                  <p className="text-xs font-black text-text-primary uppercase tracking-widest">{user?.role}</p>
-                  <p className="text-[10px] text-text-muted font-bold truncate max-w-[100px]">{user?.email}</p>
+                <div 
+                  onClick={handleProfileClick}
+                  className="text-right hidden xl:block cursor-pointer hover:text-primary transition-colors"
+                >
+                  <p className="text-xs font-black text-text-primary uppercase tracking-widest">{user?.name || user?.role}</p>
+                  <p className="text-[10px] text-text-muted font-bold truncate max-w-[120px]">{user?.email}</p>
                 </div>
-                <div className="w-10 h-10 bg-gray-100 rounded-xl flex items-center justify-center text-primary border border-gray-200 shadow-sm">
-                  <User className="w-5 h-5" />
-                </div>
+                <button 
+                  onClick={handleProfileClick}
+                  className="w-10 h-10 bg-gray-100 rounded-xl flex items-center justify-center text-primary border border-gray-200 shadow-sm overflow-hidden hover:opacity-90 transition-opacity cursor-pointer"
+                >
+                  {user?.profilePic ? (
+                    <img src={user.profilePic} alt="Profile" className="w-full h-full object-cover" />
+                  ) : (
+                    <User className="w-5 h-5" />
+                  )}
+                </button>
                 <button
                   onClick={handleLogout}
                   className="w-10 h-10 flex items-center justify-center text-text-muted hover:text-rose-500 hover:bg-rose-50 rounded-xl transition-all"
@@ -108,12 +127,6 @@ const Navbar = () => {
               </div>
             ) : (
               <div className="flex items-center gap-3">
-                <button
-                  onClick={() => openAuthModal('login')}
-                  className="px-6 py-2.5 rounded-xl text-text-primary font-bold hover:bg-gray-50 transition-all text-sm"
-                >
-                  Login
-                </button>
                 <button
                   onClick={() => openAuthModal('register')}
                   className="px-6 py-2.5 rounded-xl bg-primary text-white font-bold shadow-lg shadow-primary/20 hover:shadow-primary/40 hover:-translate-y-0.5 transition-all text-sm"
@@ -159,20 +172,12 @@ const Navbar = () => {
                   <LogOut className="w-4 h-4" />
                 </button>
               ) : (
-                <div className="grid grid-cols-2 gap-4">
-                  <button
-                    onClick={() => { openAuthModal('login'); setIsMenuOpen(false); }}
-                    className="py-4 rounded-2xl border-2 border-gray-100 text-text-primary font-bold"
-                  >
-                    Login
-                  </button>
                   <button
                     onClick={() => { openAuthModal('register'); setIsMenuOpen(false); }}
-                    className="py-4 rounded-2xl bg-primary text-white font-bold"
+                    className="w-full py-4 rounded-2xl bg-primary text-white font-bold shadow-lg shadow-primary/20"
                   >
-                    Register
+                    Register / Login
                   </button>
-                </div>
               )}
             </div>
           </div>

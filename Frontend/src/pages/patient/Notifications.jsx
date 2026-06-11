@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 
 const Notifications = () => {
+  const [selectedCategory, setSelectedCategory] = useState('All');
   const [notifications, setNotifications] = useState([
     {
       id: 1,
@@ -90,10 +91,16 @@ const Notifications = () => {
             <p className="text-text-muted">Stay updated on your appointments, recovery, and records.</p>
           </div>
           <div className="flex gap-2">
-            <button className="px-5 py-2.5 bg-white border border-gray-100 rounded-xl text-sm font-bold text-text-primary hover:bg-gray-50 transition-all">
+            <button 
+              onClick={() => setNotifications(notifications.map(n => ({ ...n, isRead: true })))}
+              className="px-5 py-2.5 bg-white border border-gray-100 rounded-xl text-sm font-bold text-text-primary hover:bg-gray-50 transition-all cursor-pointer"
+            >
               Mark all as read
             </button>
-            <button className="p-2.5 bg-white border border-gray-100 rounded-xl text-text-muted hover:text-rose-500 transition-all">
+            <button 
+              onClick={() => { if (window.confirm('Delete all notifications?')) setNotifications([]); }}
+              className="p-2.5 bg-white border border-gray-100 rounded-xl text-text-muted hover:text-rose-500 transition-all cursor-pointer"
+            >
               <Trash2 className="w-5 h-5" />
             </button>
           </div>
@@ -101,10 +108,11 @@ const Notifications = () => {
 
         {/* Categories */}
         <div className="flex gap-4 mb-8 overflow-x-auto pb-2 scrollbar-hide">
-          {['All', 'Urgent', 'Reminders', 'Updates'].map((cat, idx) => (
+          {['All', 'Urgent', 'Reminders', 'Updates'].map((cat) => (
             <button 
               key={cat} 
-              className={`px-6 py-2 rounded-full text-sm font-bold whitespace-nowrap transition-all ${idx === 0 ? 'bg-primary text-white shadow-lg shadow-primary/20' : 'bg-white text-text-muted border border-gray-100 hover:border-primary/20'}`}
+              onClick={() => setSelectedCategory(cat)}
+              className={`px-6 py-2 rounded-full text-sm font-bold whitespace-nowrap transition-all cursor-pointer ${selectedCategory === cat ? 'bg-primary text-white shadow-lg shadow-primary/20' : 'bg-white text-text-muted border border-gray-100 hover:border-primary/20'}`}
             >
               {cat}
             </button>
@@ -113,62 +121,77 @@ const Notifications = () => {
 
         {/* Feed */}
         <div className="space-y-4">
-          {notifications.length > 0 ? (
-            notifications.map((n) => (
-              <div 
-                key={n.id} 
-                className={`group p-6 rounded-[2rem] border-2 transition-all flex flex-col md:flex-row gap-6 ${n.isRead ? 'bg-white border-transparent opacity-80' : 'bg-white border-gray-100 shadow-sm'}`}
-              >
-                <div className={`w-14 h-14 rounded-2xl flex items-center justify-center shrink-0 border shadow-sm ${getPriorityStyles(n.type)}`}>
-                  {getPriorityIcon(n.type)}
-                </div>
+          {(() => {
+            const filtered = notifications.filter(n => {
+              if (selectedCategory === 'Urgent') return n.type === 'urgent';
+              if (selectedCategory === 'Reminders') return n.type === 'reminder';
+              if (selectedCategory === 'Updates') return n.type === 'info';
+              return true;
+            });
 
-                <div className="flex-1">
-                  <div className="flex justify-between items-start mb-2">
-                    <h3 className={`font-bold transition-all ${n.isRead ? 'text-text-muted' : 'text-text-primary'}`}>{n.title}</h3>
-                    <span className="text-[10px] font-bold text-text-muted uppercase tracking-widest">{n.time}</span>
+            return filtered.length > 0 ? (
+              filtered.map((n) => (
+                <div 
+                  key={n.id} 
+                  className={`group p-6 rounded-[2rem] border-2 transition-all flex flex-col md:flex-row gap-6 ${n.isRead ? 'bg-white border-transparent opacity-80' : 'bg-white border-gray-100 shadow-sm'}`}
+                >
+                  <div className={`w-14 h-14 rounded-2xl flex items-center justify-center shrink-0 border shadow-sm ${getPriorityStyles(n.type)}`}>
+                    {getPriorityIcon(n.type)}
                   </div>
-                  <p className="text-sm text-text-muted leading-relaxed mb-6">{n.desc}</p>
-                  
-                  <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                    {!n.isRead && (
+
+                  <div className="flex-1">
+                    <div className="flex justify-between items-start mb-2">
+                      <h3 className={`font-bold transition-all ${n.isRead ? 'text-text-muted' : 'text-text-primary'}`}>{n.title}</h3>
+                      <span className="text-[10px] font-bold text-text-muted uppercase tracking-widest">{n.time}</span>
+                    </div>
+                    <p className="text-sm text-text-muted leading-relaxed mb-6">{n.desc}</p>
+                    
+                    <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                      {!n.isRead && (
+                        <button 
+                          onClick={() => markAsRead(n.id)}
+                          className="flex items-center gap-2 px-4 py-2 bg-primary/10 text-primary text-xs font-bold rounded-lg hover:bg-primary/20 transition-all cursor-pointer"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          Mark Read
+                        </button>
+                      )}
                       <button 
-                        onClick={() => markAsRead(n.id)}
-                        className="flex items-center gap-2 px-4 py-2 bg-primary/10 text-primary text-xs font-bold rounded-lg hover:bg-primary/20 transition-all"
+                        onClick={() => alert('Snoozed this alert reminder for 1 hour.')}
+                        className="flex items-center gap-2 px-4 py-2 bg-gray-50 text-text-muted text-xs font-bold rounded-lg hover:bg-gray-100 transition-all cursor-pointer"
                       >
-                        <Check className="w-3.5 h-3.5" />
-                        Mark Read
+                        <BellOff className="w-3.5 h-3.5" />
+                        Snooze
                       </button>
-                    )}
-                    <button className="flex items-center gap-2 px-4 py-2 bg-gray-50 text-text-muted text-xs font-bold rounded-lg hover:bg-gray-100 transition-all">
-                      <BellOff className="w-3.5 h-3.5" />
-                      Snooze
-                    </button>
-                    <button 
-                      onClick={() => deleteNotification(n.id)}
-                      className="flex items-center gap-2 px-4 py-2 bg-rose-50 text-rose-500 text-xs font-bold rounded-lg hover:bg-rose-100 transition-all ml-auto"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      Clear
-                    </button>
+                      <button 
+                        onClick={() => deleteNotification(n.id)}
+                        className="flex items-center gap-2 px-4 py-2 bg-rose-50 text-rose-500 text-xs font-bold rounded-lg hover:bg-rose-100 transition-all ml-auto cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        Clear
+                      </button>
+                    </div>
                   </div>
                 </div>
+              ))
+            ) : (
+              <div className="text-center py-20 bg-white rounded-[3rem] border border-gray-100">
+                <div className="w-20 h-20 bg-gray-50 rounded-full flex items-center justify-center mx-auto mb-6">
+                  <BellOff className="w-10 h-10 text-gray-200" />
+                </div>
+                <h3 className="text-xl font-bold text-text-primary mb-2">No notifications found</h3>
+                <p className="text-text-muted">There are no {selectedCategory.toLowerCase()} alerts matching this tab.</p>
               </div>
-            ))
-          ) : (
-            <div className="text-center py-20 bg-white rounded-[3rem] border border-gray-100">
-              <div className="w-20 h-20 bg-gray-50 rounded-full flex items-center justify-center mx-auto mb-6">
-                <BellOff className="w-10 h-10 text-gray-200" />
-              </div>
-              <h3 className="text-xl font-bold text-text-primary mb-2">All caught up!</h3>
-              <p className="text-text-muted">You have no new notifications at the moment.</p>
-            </div>
-          )}
+            );
+          })()}
         </div>
 
         {/* Load More */}
         {notifications.length > 0 && (
-          <button className="w-full mt-10 py-4 bg-white border border-gray-100 rounded-[2rem] text-text-muted font-bold text-sm hover:border-primary transition-all flex items-center justify-center gap-2 group">
+          <button 
+            onClick={() => alert('All current logs are fully loaded!')}
+            className="w-full mt-10 py-4 bg-white border border-gray-100 rounded-[2rem] text-text-muted font-bold text-sm hover:border-primary transition-all flex items-center justify-center gap-2 group cursor-pointer"
+          >
             Load Older Notifications
             <ChevronDown className="w-4 h-4 group-hover:translate-y-1 transition-transform" />
           </button>

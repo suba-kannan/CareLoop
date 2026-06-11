@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { 
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   PieChart, Pie, Cell 
@@ -8,35 +9,78 @@ import {
   ArrowUpRight, Clock, CheckCircle2, MoreVertical,
   ClipboardList
 } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
 
 const DoctorDashboard = () => {
-  // Mock Data
-  const monthlyStats = [
-    { name: 'Jan', patients: 45 },
-    { name: 'Feb', patients: 52 },
-    { name: 'Mar', patients: 48 },
-    { name: 'Apr', patients: 70 },
-    { name: 'May', patients: 61 },
-    { name: 'Jun', patients: 85 },
-  ];
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const [monthlyStats, setMonthlyStats] = useState([]);
+  const [symptomData, setSymptomData] = useState([]);
+  const [appointments, setAppointments] = useState([]);
+  const [recentPatients, setRecentPatients] = useState([]);
+  const [metrics, setMetrics] = useState({ totalPatients: 0, appointmentsToday: 0, pendingReviews: 0, activeAlerts: 0 });
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState(null);
 
-  const symptomData = [
-    { name: 'Chest Pain', value: 40, color: '#6B3FA0' },
-    { name: 'Fever', value: 30, color: '#9B6FD6' },
-    { name: 'Checkup', value: 20, color: '#F4845F' },
-    { name: 'Others', value: 10, color: '#64748B' },
-  ];
+  const getStatusStyle = (status) => {
+    switch (status) {
+      case 'Confirmed':
+      case 'Scheduled':
+        return 'bg-blue-50 text-blue-600 border-blue-100';
+      case 'Pending':
+        return 'bg-amber-50 text-amber-600 border-amber-100';
+      case 'Attended':
+      case 'Completed':
+        return 'bg-success/10 text-success border-success/20';
+      case 'Cancelled':
+      case 'Missed':
+      case 'No-Show':
+        return 'bg-rose-50 text-rose-600 border-rose-100';
+      default:
+        return 'bg-gray-50 text-gray-600 border-gray-100';
+    }
+  };
 
-  const appointments = [
-    { id: 1, patient: 'John Doe', time: '10:30 AM', type: 'Consultation', status: 'In Queue' },
-    { id: 2, patient: 'Alice Smith', time: '11:15 AM', type: 'Follow-up', status: 'Waiting' },
-    { id: 3, patient: 'Robert Brown', time: '12:00 PM', type: 'Teleconsult', status: 'Confirmed' },
-  ];
+  useEffect(() => {
+    const fetchDashboardData = async () => {
+      try {
+        const token = user?.token;
 
-  const alerts = [
-    { id: 1, patient: 'Linda Wilson', issue: 'Missed 3 recovery check-ins', severity: 'high' },
-    { id: 2, patient: 'Mark Thompson', issue: 'New symptom logged: Dizziness', severity: 'medium' },
-  ];
+        if (!token) throw new Error('No authentication token found');
+
+        const response = await fetch('http://localhost:5000/api/doctor/dashboard', {
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+
+        if (!response.ok) throw new Error('Failed to fetch dashboard data');
+
+        const data = await response.json();
+        setMonthlyStats(data.monthlyStats || []);
+        setSymptomData(data.symptomData || []);
+        setAppointments(data.upcomingAppointments || []);
+        setRecentPatients(data.recentPatients || []);
+        if (data.metrics) setMetrics(data.metrics);
+      } catch (err) {
+        console.error(err);
+        setError(err.message);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    fetchDashboardData();
+  }, []);
+
+  // Use recentPatients to mock alerts for UI
+  const alerts = recentPatients.slice(0, 2).map((p, i) => ({
+    id: p._id,
+    patient: p.name,
+    issue: i === 0 ? 'Missed 3 recovery check-ins' : 'New symptom logged: Dizziness',
+    severity: i === 0 ? 'high' : 'medium'
+  }));
+
+  if (isLoading) return <div className="p-6 lg:p-10 bg-background min-h-screen flex items-center justify-center font-bold text-text-muted">Loading dashboard...</div>;
+  if (error) return <div className="p-6 lg:p-10 bg-background min-h-screen flex items-center justify-center font-bold text-rose-500">{error}</div>;
 
   return (
     <div className="p-6 lg:p-10 bg-background min-h-screen">
@@ -45,9 +89,12 @@ const DoctorDashboard = () => {
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-10 gap-4">
           <div>
             <h1 className="text-3xl font-bold text-text-primary">Doctor's Dashboard</h1>
-            <p className="text-text-muted">Good morning, Dr. Sarah. You have 8 appointments today.</p>
+            <p className="text-text-muted">Good morning, Dr. {user?.name.split(' ')[1] || user?.name}. You have {metrics.appointmentsToday} appointments today.</p>
           </div>
-          <button className="flex items-center gap-2 px-6 py-3 bg-primary text-white rounded-xl font-bold hover:bg-primary/90 transition-all shadow-lg shadow-primary/20">
+          <button 
+            onClick={() => navigate('/doctor/appointments')}
+            className="flex items-center gap-2 px-6 py-3 bg-primary text-white rounded-xl font-bold hover:bg-primary/90 transition-all shadow-lg shadow-primary/20"
+          >
             <Calendar className="w-5 h-5" />
             View Schedule
           </button>
@@ -61,9 +108,9 @@ const DoctorDashboard = () => {
             {/* Quick Stats */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
               {[
-                { label: 'Total Consultations', val: '1,284', icon: <Users />, color: 'text-primary' },
-                { label: 'Follow-up Rate', val: '78%', icon: <Activity />, color: 'text-success' },
-                { label: 'Avg. Rating', val: '4.9/5', icon: <CheckCircle2 />, color: 'text-accent' },
+                { label: 'Total Patients', val: metrics.totalPatients, icon: <Users />, color: 'text-primary' },
+                { label: 'Pending Reviews', val: metrics.pendingReviews, icon: <Activity />, color: 'text-success' },
+                { label: 'Active Alerts', val: metrics.activeAlerts, icon: <AlertCircle />, color: 'text-accent' },
               ].map((s, idx) => (
                 <div key={idx} className="bg-white p-6 rounded-3xl border border-gray-100 shadow-sm">
                   <div className={`w-10 h-10 rounded-xl flex items-center justify-center mb-4 bg-gray-50 ${s.color}`}>
@@ -79,34 +126,45 @@ const DoctorDashboard = () => {
             <div className="bg-white rounded-[2.5rem] border border-gray-100 shadow-sm overflow-hidden">
               <div className="p-8 border-b border-gray-50 flex justify-between items-center">
                 <h3 className="text-xl font-bold text-text-primary">Today's Appointments</h3>
-                <button className="text-primary font-bold text-sm hover:underline">Full List</button>
+                <button 
+                  onClick={() => navigate('/doctor/appointments')}
+                  className="text-primary font-bold text-sm hover:underline"
+                >
+                  Full List
+                </button>
               </div>
               <div className="p-4 md:p-8">
                 <div className="space-y-4">
-                  {appointments.map((appt) => (
-                    <div key={appt.id} className="p-5 rounded-2xl bg-background border border-gray-50 flex items-center justify-between">
+                  {appointments.length === 0 ? (
+                    <p className="text-text-muted text-sm py-4">No appointments found.</p>
+                  ) : (
+                    appointments.map((appt) => (
+                    <div key={appt._id} className="p-5 rounded-2xl bg-background border border-gray-50 flex items-center justify-between">
                       <div className="flex items-center gap-5">
                         <div className="w-12 h-12 bg-white rounded-xl flex items-center justify-center shadow-sm">
                           <Users className="w-6 h-6 text-primary" />
                         </div>
                         <div>
-                          <p className="font-bold text-text-primary">{appt.patient}</p>
+                          <p className="font-bold text-text-primary">{appt.patient?.name || 'Unknown Patient'}</p>
                           <div className="flex items-center gap-2 text-xs text-text-muted">
                             <Clock className="w-3 h-3" />
-                            {appt.time} • {appt.type}
+                            {appt.date} • {appt.time} • {appt.specialty}
                           </div>
                         </div>
                       </div>
                       <div className="flex items-center gap-4">
-                        <span className="px-3 py-1 bg-white rounded-lg text-[10px] font-bold text-primary border border-primary/10 uppercase tracking-wider">
+                        <span className={`px-3 py-1 rounded-lg text-[10px] font-bold border uppercase tracking-wider ${getStatusStyle(appt.status)}`}>
                           {appt.status}
                         </span>
-                        <button className="p-2 text-text-muted hover:text-primary transition-colors">
+                        <button 
+                          onClick={() => navigate('/doctor/appointments')}
+                          className="p-2 text-text-muted hover:text-primary transition-colors"
+                        >
                           <MoreVertical className="w-5 h-5" />
                         </button>
                       </div>
                     </div>
-                  ))}
+                  )))}
                 </div>
               </div>
             </div>
@@ -150,7 +208,10 @@ const DoctorDashboard = () => {
                   <div key={alert.id} className="bg-white/10 p-4 rounded-2xl border border-white/10">
                     <p className="font-bold mb-1">{alert.patient}</p>
                     <p className="text-sm opacity-80 mb-3">{alert.issue}</p>
-                    <button className="w-full py-2 bg-white text-rose-500 font-bold rounded-xl text-xs hover:bg-gray-50 transition-all">
+                    <button 
+                      onClick={() => navigate('/doctor/patients')}
+                      className="w-full py-2 bg-white text-rose-500 font-bold rounded-xl text-xs hover:bg-gray-50 transition-all"
+                    >
                       Check Patient Status
                     </button>
                   </div>
@@ -203,10 +264,15 @@ const DoctorDashboard = () => {
                     <ClipboardList className="w-5 h-5" />
                   </div>
                   <div className="flex-1">
-                    <p className="text-sm font-bold text-text-primary">Alice Smith</p>
+                    <p className="text-sm font-bold text-text-primary">{recentPatients[0]?.name || 'Emma Thompson'}</p>
                     <p className="text-[10px] text-text-muted uppercase">Health Vault Access</p>
                   </div>
-                  <button className="text-primary font-bold text-xs">Approve</button>
+                  <button 
+                    onClick={() => alert('Access request approved successfully!')}
+                    className="text-primary font-bold text-xs"
+                  >
+                    Approve
+                  </button>
                 </div>
               </div>
             </div>

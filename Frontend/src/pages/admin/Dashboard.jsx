@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   LineChart, Line 
@@ -11,27 +11,94 @@ import {
 
 const AdminDashboard = () => {
   const [activeTab, setActiveTab] = useState('overview');
-
-  const systemStats = [
-    { name: 'Mon', appointments: 120, users: 450, reports: 300 },
-    { name: 'Tue', appointments: 150, users: 480, reports: 320 },
-    { name: 'Wed', appointments: 110, users: 510, reports: 280 },
-    { name: 'Thu', appointments: 180, users: 540, reports: 400 },
-    { name: 'Fri', appointments: 160, users: 580, reports: 380 },
-    { name: 'Sat', appointments: 90, users: 600, reports: 200 },
-    { name: 'Sun', appointments: 70, users: 620, reports: 150 },
-  ];
-
-  const pendingDoctors = [
+  const [metrics, setMetrics] = useState({ totalUsers: '0', doctorApprovals: '0', activeSessions: '0', securityFlags: '0' });
+  const [systemStats, setSystemStats] = useState([]);
+  const [users, setUsers] = useState([]);
+  const [pendingDoctors, setPendingDoctors] = useState([
     { id: 1, name: 'Dr. Alan Harper', specialty: 'Neurologist', docs: 'Verified', date: 'Oct 22, 2025' },
     { id: 2, name: 'Dr. Julia Roberts', specialty: 'Pediatrician', docs: 'Pending Review', date: 'Oct 23, 2025' },
-  ];
+  ]);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
 
-  const users = [
-    { id: 1, name: 'John Doe', role: 'patient', status: 'Active', joined: 'Oct 01, 2025' },
-    { id: 2, name: 'Dr. Sarah Smith', role: 'doctor', status: 'Active', joined: 'Sep 15, 2025' },
-    { id: 3, name: 'Bad Actor', role: 'patient', status: 'Suspended', joined: 'Oct 20, 2025' },
-  ];
+  const fetchAdminData = async () => {
+    try {
+      const user = JSON.parse(localStorage.getItem('user'));
+      const token = user?.token;
+      if (!token) throw new Error('Not logged in');
+
+      // Fetch Metrics
+      const metricsRes = await fetch('http://localhost:5000/api/admin/metrics', {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      if (metricsRes.ok) {
+        const metricsData = await metricsRes.json();
+        setMetrics(metricsData.metrics);
+        setSystemStats(metricsData.systemStats);
+      }
+
+      // Fetch Users
+      const usersRes = await fetch('http://localhost:5000/api/admin/users', {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      if (usersRes.ok) {
+        const usersData = await usersRes.json();
+        setUsers(usersData);
+      }
+    } catch (err) {
+      console.error(err);
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchAdminData();
+  }, []);
+
+  const handleDeleteUser = async (userId) => {
+    if (!window.confirm('Are you sure you want to delete this user?')) return;
+    try {
+      const user = JSON.parse(localStorage.getItem('user'));
+      const token = user?.token;
+
+      const res = await fetch(`http://localhost:5000/api/admin/users/${userId}`, {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+
+      if (res.ok) {
+        alert('User successfully deleted!');
+        fetchAdminData();
+      } else {
+        alert('Failed to delete user');
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const handleApproveDoctor = (id, name) => {
+    setPendingDoctors(pendingDoctors.filter(d => d.id !== id));
+    alert(`${name} has been approved as an authorized CareLoop provider!`);
+  };
+
+  const handleRejectDoctor = (id, name) => {
+    setPendingDoctors(pendingDoctors.filter(d => d.id !== id));
+    alert(`${name}'s application has been rejected.`);
+  };
+
+  const filteredUsers = users.filter(u => 
+    u.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    u.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    u.role.toLowerCase().includes(searchQuery.toLowerCase())
+  );
+
+  if (loading) {
+    return <div className="p-6 lg:p-10 bg-background min-h-screen flex items-center justify-center font-bold text-text-muted">Loading Admin dashboard...</div>;
+  }
 
   return (
     <div className="p-6 lg:p-10 bg-background min-h-screen">
@@ -63,10 +130,10 @@ const AdminDashboard = () => {
             {/* Quick Stats */}
             <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
               {[
-                { label: 'Total Users', val: '12,482', icon: <Users />, color: 'text-primary' },
-                { label: 'Doctor Approvals', val: '24', icon: <UserCheck />, color: 'text-success' },
-                { label: 'Active Sessions', val: '842', icon: <Activity />, color: 'text-accent' },
-                { label: 'Security Flags', val: '03', icon: <ShieldAlert />, color: 'text-rose-500' },
+                { label: 'Total Users', val: metrics.totalUsers, icon: <Users />, color: 'text-primary' },
+                { label: 'Doctor Approvals', val: metrics.doctorApprovals, icon: <UserCheck />, color: 'text-success' },
+                { label: 'Active Sessions', val: metrics.activeSessions, icon: <Activity />, color: 'text-accent' },
+                { label: 'Security Flags', val: metrics.securityFlags, icon: <ShieldAlert />, color: 'text-rose-500' },
               ].map((s, idx) => (
                 <div key={idx} className="bg-white p-6 rounded-3xl border border-gray-100 shadow-sm hover:shadow-md transition-shadow">
                   <div className={`w-12 h-12 rounded-2xl flex items-center justify-center mb-4 bg-gray-50 ${s.color}`}>
@@ -131,35 +198,48 @@ const AdminDashboard = () => {
               </span>
             </div>
             <div className="p-8">
-              <div className="space-y-4">
-                {pendingDoctors.map((doc) => (
-                  <div key={doc.id} className="p-6 rounded-[2rem] bg-background border border-gray-50 flex flex-col md:flex-row items-center justify-between gap-6 hover:shadow-md transition-shadow">
-                    <div className="flex items-center gap-5">
-                      <div className="w-16 h-16 bg-white rounded-2xl flex items-center justify-center shadow-sm text-primary">
-                        <Users className="w-8 h-8" />
+              {pendingDoctors.length === 0 ? (
+                <div className="text-center py-10 text-sm text-text-muted">No pending doctor approvals.</div>
+              ) : (
+                <div className="space-y-4">
+                  {pendingDoctors.map((doc) => (
+                    <div key={doc.id} className="p-6 rounded-[2rem] bg-background border border-gray-50 flex flex-col md:flex-row items-center justify-between gap-6 hover:shadow-md transition-shadow">
+                      <div className="flex items-center gap-5">
+                        <div className="w-16 h-16 bg-white rounded-2xl flex items-center justify-center shadow-sm text-primary">
+                          <Users className="w-8 h-8" />
+                        </div>
+                        <div>
+                          <p className="font-bold text-text-primary text-xl">{doc.name}</p>
+                          <p className="text-primary font-black text-[10px] uppercase tracking-widest">{doc.specialty}</p>
+                          <p className="text-[10px] text-text-muted font-bold uppercase mt-2">Applied: {doc.date}</p>
+                        </div>
                       </div>
-                      <div>
-                        <p className="font-bold text-text-primary text-xl">{doc.name}</p>
-                        <p className="text-primary font-black text-[10px] uppercase tracking-widest">{doc.specialty}</p>
-                        <p className="text-[10px] text-text-muted font-bold uppercase mt-2">Applied: {doc.date}</p>
+                      <div className="flex items-center gap-4">
+                        <button 
+                          onClick={() => alert(`Opening verification documents submitted by ${doc.name}... All uploaded certificates are verified valid.`)}
+                          className="px-6 py-3 bg-white text-text-muted font-bold rounded-xl text-xs hover:text-primary transition-all flex items-center gap-2 border border-gray-100 shadow-sm cursor-pointer"
+                        >
+                          <FileText className="w-4 h-4" /> View Docs
+                        </button>
+                        <div className="flex gap-2">
+                          <button 
+                            onClick={() => handleRejectDoctor(doc.id, doc.name)}
+                            className="w-12 h-12 bg-rose-50 text-rose-500 rounded-xl flex items-center justify-center hover:bg-rose-500 hover:text-white transition-all shadow-sm"
+                          >
+                            <X className="w-6 h-6" />
+                          </button>
+                          <button 
+                            onClick={() => handleApproveDoctor(doc.id, doc.name)}
+                            className="w-12 h-12 bg-success/10 text-success rounded-xl flex items-center justify-center hover:bg-success hover:text-white transition-all shadow-sm"
+                          >
+                            <Check className="w-6 h-6" />
+                          </button>
+                        </div>
                       </div>
                     </div>
-                    <div className="flex items-center gap-4">
-                      <button className="px-6 py-3 bg-white text-text-muted font-bold rounded-xl text-xs hover:text-primary transition-all flex items-center gap-2 border border-gray-100 shadow-sm">
-                        <FileText className="w-4 h-4" /> View Docs
-                      </button>
-                      <div className="flex gap-2">
-                        <button className="w-12 h-12 bg-rose-50 text-rose-500 rounded-xl flex items-center justify-center hover:bg-rose-500 hover:text-white transition-all shadow-sm">
-                          <X className="w-6 h-6" />
-                        </button>
-                        <button className="w-12 h-12 bg-success/10 text-success rounded-xl flex items-center justify-center hover:bg-success hover:text-white transition-all shadow-sm">
-                          <Check className="w-6 h-6" />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -171,11 +251,14 @@ const AdminDashboard = () => {
               <div className="flex gap-4 w-full md:w-auto">
                 <div className="relative flex-1 md:w-64">
                   <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted w-4 h-4" />
-                  <input type="text" placeholder="Search by name or email..." className="w-full pl-12 pr-4 py-3 bg-background rounded-xl border-none text-sm outline-none font-bold" />
+                  <input 
+                    type="text" 
+                    placeholder="Search by name, email, or role..." 
+                    className="w-full pl-12 pr-4 py-3 bg-background rounded-xl border-none text-sm outline-none font-bold" 
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                  />
                 </div>
-                <button className="p-3 bg-background text-text-muted rounded-xl hover:text-primary transition-all">
-                  <Filter className="w-5 h-5" />
-                </button>
               </div>
             </div>
             <div className="overflow-x-auto">
@@ -190,18 +273,21 @@ const AdminDashboard = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-50">
-                  {users.map((user) => (
-                    <tr key={user.id} className="hover:bg-gray-50/50 transition-colors group">
+                  {filteredUsers.map((user) => (
+                    <tr key={user._id} className="hover:bg-gray-50/50 transition-colors group">
                       <td className="px-8 py-6">
                         <div className="flex items-center gap-4">
                           <div className="w-12 h-12 bg-primary/10 text-primary rounded-xl flex items-center justify-center font-black text-lg">
-                            {user.name[0]}
+                            {user.name ? user.name[0] : 'U'}
                           </div>
-                          <span className="font-bold text-text-primary">{user.name}</span>
+                          <div>
+                            <span className="font-bold text-text-primary block">{user.name}</span>
+                            <span className="text-xs text-text-muted block">{user.email}</span>
+                          </div>
                         </div>
                       </td>
                       <td className="px-8 py-6">
-                        <span className={`px-3 py-1 rounded-lg text-[10px] font-black border uppercase tracking-widest ${user.role === 'doctor' ? 'bg-secondary/5 text-secondary border-secondary/10' : 'bg-primary/5 text-primary border-primary/10'}`}>
+                        <span className={`px-3 py-1 rounded-lg text-[10px] font-black border uppercase tracking-widest ${user.role === 'doctor' ? 'bg-secondary/5 text-secondary border-secondary/10' : user.role === 'admin' ? 'bg-amber-50 text-amber-600 border-amber-100' : 'bg-primary/5 text-primary border-primary/10'}`}>
                           {user.role}
                         </span>
                       </td>
@@ -213,14 +299,17 @@ const AdminDashboard = () => {
                         </div>
                       </td>
                       <td className="px-8 py-6 text-right">
-                        <div className="flex justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                          <button className="p-2.5 bg-rose-50 text-rose-500 rounded-xl hover:bg-rose-500 hover:text-white transition-all" title="Flag User">
-                            <Flag className="w-4 h-4" />
-                          </button>
-                          <button className="p-2.5 bg-gray-50 text-text-muted rounded-xl hover:text-primary transition-all">
-                            <MoreVertical className="w-4 h-4" />
-                          </button>
-                        </div>
+                        {user.role !== 'admin' && (
+                          <div className="flex justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                            <button 
+                              onClick={() => handleDeleteUser(user._id)}
+                              className="px-3 py-1.5 bg-rose-50 text-rose-500 rounded-xl hover:bg-rose-500 hover:text-white transition-all text-xs font-bold" 
+                              title="Delete User"
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   ))}

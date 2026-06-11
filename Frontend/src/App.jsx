@@ -20,6 +20,7 @@ import HealthVault from './pages/patient/HealthVault';
 import RecoveryTracker from './pages/patient/RecoveryTracker';
 import MindSpace from './pages/patient/MindSpace';
 import Notifications from './pages/patient/Notifications';
+import PatientProfile from './pages/patient/Profile';
 
 // Doctor Pages
 import DoctorDashboard from './pages/doctor/Dashboard';
@@ -28,6 +29,7 @@ import PatientDirectory from './pages/doctor/Patients';
 import PrescriptionWriter from './pages/doctor/Prescriptions';
 import RecoveryPlanManager from './pages/doctor/RecoveryPlans';
 import DoctorProfile from './pages/doctor/Profile';
+import DoctorSetup from './pages/doctor/Setup';
 
 // Admin Pages
 import AdminDashboard from './pages/admin/Dashboard';
@@ -54,8 +56,10 @@ const App = () => {
           <Route path="/patient/recovery" element={<ProtectedRoute><RecoveryTracker /></ProtectedRoute>} />
           <Route path="/patient/mindspace" element={<ProtectedRoute><MindSpace /></ProtectedRoute>} />
           <Route path="/patient/notifications" element={<ProtectedRoute><Notifications /></ProtectedRoute>} />
+          <Route path="/patient/profile" element={<ProtectedRoute><PatientProfile /></ProtectedRoute>} />
           
           {/* Doctor Routes */}
+          <Route path="/doctor/setup" element={<ProtectedRoute><DoctorSetup /></ProtectedRoute>} />
           <Route path="/doctor/dashboard" element={<ProtectedRoute><DoctorDashboard /></ProtectedRoute>} />
           <Route path="/doctor/appointments" element={<ProtectedRoute><DoctorAppointments /></ProtectedRoute>} />
           <Route path="/doctor/patients" element={<ProtectedRoute><PatientDirectory /></ProtectedRoute>} />

@@ -1,31 +1,76 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { 
   Plus, Search, AlertCircle, CheckCircle2, 
   Activity, Calendar, ChevronRight, Filter,
-  Pill, Apple, Dumbbell, MoreVertical
+  Pill, Apple, Dumbbell, MoreVertical, X
 } from 'lucide-react';
 
 const RecoveryPlanManager = () => {
+  const location = useLocation();
   const [showCreate, setShowCreate] = useState(false);
 
-  const activePlans = [
-    {
-      id: 1,
-      patient: 'John Doe',
-      condition: 'Post-Cardiac Surgery',
-      compliance: 85,
-      missedLogs: 0,
-      image: 'https://i.pravatar.cc/150?u=john',
-    },
-    {
-      id: 2,
-      patient: 'Linda Wilson',
-      condition: 'Knee Replacement',
-      compliance: 45,
-      missedLogs: 3,
-      image: 'https://i.pravatar.cc/150?u=linda',
-    },
-  ];
+  const [activePlans, setActivePlans] = useState([]);
+  const [patientsList, setPatientsList] = useState([]);
+  const [newPlan, setNewPlan] = useState({ patientId: '', title: '', description: '' });
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedPlanForView, setSelectedPlanForView] = useState(null);
+
+  const fetchPlans = async () => {
+    try {
+      const user = JSON.parse(localStorage.getItem('user'));
+      const token = user?.token;
+      if (!token) return;
+
+      const [plansRes, patRes] = await Promise.all([
+        fetch('http://localhost:5000/api/doctor/recovery-plans', { headers: { 'Authorization': `Bearer ${token}` } }),
+        fetch('http://localhost:5000/api/doctor/patients', { headers: { 'Authorization': `Bearer ${token}` } })
+      ]);
+
+      if (plansRes.ok) setActivePlans(await plansRes.json());
+      if (patRes.ok) setPatientsList(await patRes.json());
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  useEffect(() => {
+    fetchPlans();
+  }, []);
+
+  useEffect(() => {
+    if (location.state?.patientId) {
+      setNewPlan(prev => ({ ...prev, patientId: location.state.patientId }));
+      setShowCreate(true);
+    }
+  }, [location, patientsList]);
+
+  const handleCreatePlan = async () => {
+    if (!newPlan.patientId || !newPlan.title) return alert('Please fill required fields.');
+    try {
+      const user = JSON.parse(localStorage.getItem('user'));
+      const token = user?.token;
+
+      const response = await fetch('http://localhost:5000/api/doctor/recovery-plans', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify(newPlan)
+      });
+
+      if (response.ok) {
+        alert('Recovery Plan Created!');
+        setShowCreate(false);
+        setNewPlan({ patientId: '', title: '', description: '' });
+        fetchPlans();
+      }
+    } catch (err) {
+      console.error(err);
+      alert('Error creating plan');
+    }
+  };
 
   return (
     <div className="p-6 lg:p-10 bg-background min-h-screen">
@@ -54,50 +99,76 @@ const RecoveryPlanManager = () => {
                 <h3 className="text-xl font-bold text-text-primary">Active Recovery Plans</h3>
                 <div className="relative">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted w-4 h-4" />
-                  <input type="text" placeholder="Search patients..." className="pl-10 pr-4 py-2 bg-background rounded-xl border-none text-sm outline-none w-64" />
+                  <input 
+                    type="text" 
+                    placeholder="Search patients..." 
+                    className="pl-10 pr-4 py-2 bg-background rounded-xl border-none text-sm outline-none w-64 font-bold text-text-primary focus:ring-2 focus:ring-primary/20" 
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                  />
                 </div>
               </div>
 
               <div className="space-y-4">
-                {activePlans.map((plan) => (
-                  <div key={plan.id} className="p-6 rounded-[2rem] border border-gray-50 bg-background hover:border-primary/20 transition-all flex flex-col md:flex-row items-center gap-8 group">
-                    <img src={plan.image} alt={plan.patient} className="w-16 h-16 rounded-2xl object-cover" />
+                {(() => {
+                  const filteredPlans = activePlans.filter(plan => 
+                    plan.patient?.name?.toLowerCase().includes(searchQuery.toLowerCase()) || 
+                    plan.title?.toLowerCase().includes(searchQuery.toLowerCase())
+                  );
+                  return filteredPlans.length === 0 ? (
+                    <p className="text-text-muted text-sm py-4">No active recovery plans found.</p>
+                  ) : (
+                    filteredPlans.map((plan) => (
+                    <div key={plan._id} className="p-6 rounded-[2rem] border border-gray-50 bg-background hover:border-primary/20 transition-all flex flex-col md:flex-row items-center gap-8 group">
+                    <div className="w-16 h-16 bg-gray-100 rounded-2xl flex items-center justify-center shrink-0">
+                      <Activity className="w-8 h-8 text-primary" />
+                    </div>
                     
                     <div className="flex-1 text-center md:text-left">
                       <div className="flex items-center justify-center md:justify-start gap-3 mb-1">
-                        <h4 className="font-bold text-text-primary text-lg">{plan.patient}</h4>
-                        {plan.missedLogs >= 2 && (
+                        <h4 className="font-bold text-text-primary text-lg">{plan.patient?.name || 'Unknown Patient'}</h4>
+                        {plan.progress < 50 && (
                           <span className="px-2 py-0.5 bg-rose-500 text-white text-[8px] font-bold rounded-full animate-pulse">
                             LOW COMPLIANCE
                           </span>
                         )}
                       </div>
-                      <p className="text-primary font-bold text-xs">{plan.condition}</p>
+                      <p className="text-primary font-bold text-xs">{plan.title}</p>
                     </div>
 
                     <div className="w-full md:w-48">
                       <div className="flex justify-between items-center mb-2">
                         <span className="text-[10px] font-bold text-text-muted uppercase">Compliance</span>
-                        <span className={`text-xs font-bold ${plan.compliance > 70 ? 'text-success' : 'text-rose-500'}`}>{plan.compliance}%</span>
+                        <span className={`text-xs font-bold ${plan.progress > 70 ? 'text-success' : 'text-rose-500'}`}>{plan.progress}%</span>
                       </div>
                       <div className="w-full h-2 bg-white rounded-full overflow-hidden border border-gray-100">
                         <div 
-                          className={`h-full transition-all duration-1000 ${plan.compliance > 70 ? 'bg-success' : 'bg-rose-500'}`} 
-                          style={{ width: `${plan.compliance}%` }} 
+                          className={`h-full transition-all duration-1000 ${plan.progress > 70 ? 'bg-success' : 'bg-rose-500'}`} 
+                          style={{ width: `${plan.progress}%` }} 
                         />
                       </div>
                     </div>
 
                     <div className="flex gap-2">
-                      <button className="p-3 bg-white text-text-muted hover:text-primary rounded-xl shadow-sm border border-gray-100 transition-all">
+                      <button 
+                        onClick={() => setSelectedPlanForView(plan)}
+                        className="p-3 bg-white text-text-muted hover:text-primary rounded-xl shadow-sm border border-gray-100 transition-all"
+                        title="View details"
+                      >
                         <Activity className="w-5 h-5" />
                       </button>
-                      <button className="p-3 bg-white text-text-muted hover:text-primary rounded-xl shadow-sm border border-gray-100 transition-all">
+                      <button 
+                        onClick={() => setSelectedPlanForView(plan)}
+                        className="p-3 bg-white text-text-muted hover:text-primary rounded-xl shadow-sm border border-gray-100 transition-all"
+                        title="More info"
+                      >
                         <MoreVertical className="w-5 h-5" />
                       </button>
                     </div>
                   </div>
-                ))}
+                  ))
+                );
+              })()}
               </div>
             </div>
           </div>
@@ -112,7 +183,12 @@ const RecoveryPlanManager = () => {
                   <div>
                     <p className="text-sm font-bold text-rose-900">Linda Wilson</p>
                     <p className="text-xs text-rose-700 leading-relaxed">Missed 3 consecutive days of check-ins. Recovery might be at risk.</p>
-                    <button className="mt-3 text-rose-600 font-bold text-[10px] uppercase hover:underline">Contact Patient</button>
+                    <button 
+                      onClick={() => alert('Initiating secure patient chat with Linda Wilson...')}
+                      className="mt-3 text-rose-600 font-bold text-[10px] uppercase hover:underline"
+                    >
+                      Contact Patient
+                    </button>
                   </div>
                 </div>
               </div>
@@ -153,18 +229,36 @@ const RecoveryPlanManager = () => {
             
             <div className="space-y-6 mb-10">
               <div>
-                <label className="block text-sm font-bold text-text-primary mb-2 uppercase">Patient Name</label>
-                <input type="text" className="w-full p-4 bg-background border-none rounded-2xl focus:ring-2 focus:ring-primary/20 outline-none" placeholder="e.g. John Doe" />
+                <label className="block text-sm font-bold text-text-primary mb-2 uppercase">Select Patient</label>
+                <select 
+                  className="w-full p-4 bg-background border-none rounded-2xl focus:ring-2 focus:ring-primary/20 outline-none font-bold"
+                  value={newPlan.patientId}
+                  onChange={(e) => setNewPlan({...newPlan, patientId: e.target.value})}
+                >
+                  <option value="">Select...</option>
+                  {patientsList.map(p => (
+                    <option key={p._id} value={p._id}>{p.name}</option>
+                  ))}
+                </select>
               </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-bold text-text-primary mb-2 uppercase">Duration (Days)</label>
-                  <input type="number" className="w-full p-4 bg-background border-none rounded-2xl focus:ring-2 focus:ring-primary/20 outline-none" placeholder="30" />
-                </div>
-                <div>
-                  <label className="block text-sm font-bold text-text-primary mb-2 uppercase">Follow-up Date</label>
-                  <input type="date" className="w-full p-4 bg-background border-none rounded-2xl focus:ring-2 focus:ring-primary/20 outline-none" />
-                </div>
+              <div>
+                <label className="block text-sm font-bold text-text-primary mb-2 uppercase">Plan Title</label>
+                <input 
+                  type="text" 
+                  className="w-full p-4 bg-background border-none rounded-2xl focus:ring-2 focus:ring-primary/20 outline-none" 
+                  placeholder="e.g. Post-Cardiac Surgery Routine"
+                  value={newPlan.title}
+                  onChange={(e) => setNewPlan({...newPlan, title: e.target.value})}
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-bold text-text-primary mb-2 uppercase">Description & Instructions</label>
+                <textarea 
+                  className="w-full p-4 bg-background border-none rounded-2xl focus:ring-2 focus:ring-primary/20 outline-none min-h-[100px]" 
+                  placeholder="Enter daily steps, diet rules, etc..."
+                  value={newPlan.description}
+                  onChange={(e) => setNewPlan({...newPlan, description: e.target.value})}
+                />
               </div>
             </div>
 
@@ -172,10 +266,66 @@ const RecoveryPlanManager = () => {
               <button onClick={() => setShowCreate(false)} className="flex-1 py-4 bg-gray-50 text-text-muted font-bold rounded-2xl hover:bg-gray-100 transition-all">
                 Cancel
               </button>
-              <button className="flex-1 py-4 bg-primary text-white font-bold rounded-2xl shadow-xl shadow-primary/20 hover:bg-primary/90 transition-all">
+              <button 
+                onClick={handleCreatePlan}
+                className="flex-1 py-4 bg-primary text-white font-bold rounded-2xl shadow-xl shadow-primary/20 hover:bg-primary/90 transition-all">
                 Save Recovery Plan
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* View Plan Details Modal */}
+      {selectedPlanForView && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+          <div className="bg-white rounded-[3rem] shadow-2xl max-w-lg w-full p-10 relative overflow-hidden">
+            <button 
+              onClick={() => setSelectedPlanForView(null)}
+              className="absolute top-6 right-6 p-2 rounded-full hover:bg-gray-100 transition-colors"
+            >
+              <X className="w-6 h-6 text-text-muted" />
+            </button>
+
+            <div className="flex items-center gap-3 mb-6">
+              <Activity className="text-primary w-6 h-6" />
+              <div>
+                <h2 className="text-2xl font-bold text-text-primary">Plan Details</h2>
+                <p className="text-xs text-text-muted font-bold uppercase tracking-wider">Patient Care Directive</p>
+              </div>
+            </div>
+
+            <div className="space-y-6 mb-8 bg-background p-6 rounded-2xl border border-gray-50">
+              <div>
+                <span className="text-[10px] font-bold text-text-muted uppercase tracking-widest block mb-1">Patient Name</span>
+                <span className="text-sm font-bold text-text-primary">{selectedPlanForView.patient?.name || 'Unknown Patient'}</span>
+              </div>
+              <div>
+                <span className="text-[10px] font-bold text-text-muted uppercase tracking-widest block mb-1">Plan Title</span>
+                <span className="text-sm font-bold text-primary">{selectedPlanForView.title}</span>
+              </div>
+              <div>
+                <span className="text-[10px] font-bold text-text-muted uppercase tracking-widest block mb-1">Instructions / Description</span>
+                <p className="text-sm text-text-primary whitespace-pre-wrap leading-relaxed bg-white p-4 rounded-xl border border-gray-100">{selectedPlanForView.description}</p>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <span className="text-[10px] font-bold text-text-muted uppercase tracking-widest block mb-1">Created On</span>
+                  <span className="text-xs font-bold text-text-primary">{new Date(selectedPlanForView.createdAt).toLocaleDateString()}</span>
+                </div>
+                <div>
+                  <span className="text-[10px] font-bold text-text-muted uppercase tracking-widest block mb-1">Compliance Rate</span>
+                  <span className="text-xs font-bold text-success">{selectedPlanForView.progress}%</span>
+                </div>
+              </div>
+            </div>
+
+            <button 
+              onClick={() => setSelectedPlanForView(null)}
+              className="w-full py-4 bg-primary text-white font-bold rounded-2xl hover:bg-primary/95 transition-all shadow-lg"
+            >
+              Close Details
+            </button>
           </div>
         </div>
       )}

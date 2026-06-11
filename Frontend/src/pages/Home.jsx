@@ -16,28 +16,46 @@ const Home = () => {
       <section className="relative pt-20 pb-32 overflow-hidden">
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full h-full bg-[radial-gradient(circle_at_top,#6B3FA010,transparent_50%)]" />
         <div className="max-w-7xl mx-auto px-4 relative">
-          <div className="text-center max-w-3xl mx-auto">
-            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 text-primary text-xs font-bold uppercase tracking-widest mb-8">
-              <Award className="w-4 h-4" />
-              Trusted by 10,000+ Healthcare Providers
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-16 items-center">
+            <div className="text-left max-w-2xl">
+              <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 text-primary text-xs font-bold uppercase tracking-widest mb-8">
+                <Award className="w-4 h-4" />
+                Trusted by 10,000+ Healthcare Providers
+              </div>
+              <h1 className="text-5xl md:text-7xl font-extrabold text-text-primary leading-[1.1] mb-8">
+                The Intelligent Way to <span className="text-primary">Manage Health</span>
+              </h1>
+              <p className="text-xl text-text-muted mb-12">
+                CareLoop bridges the gap between patients, families, and doctors with an all-in-one platform for recovery tracking, health records, and seamless communication.
+              </p>
+              <div className="flex flex-col sm:flex-row items-center gap-4">
+                <button 
+                  onClick={() => openAuthModal('register')}
+                  className="w-full sm:w-auto px-10 py-5 bg-primary text-white font-bold rounded-[2rem] shadow-2xl shadow-primary/30 hover:bg-primary-dark hover:-translate-y-1 transition-all flex items-center justify-center gap-2 group"
+                >
+                  Get Started Free
+                  <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
+                </button>
+              </div>
             </div>
-            <h1 className="text-5xl md:text-7xl font-extrabold text-text-primary leading-[1.1] mb-8">
-              The Intelligent Way to <span className="text-primary">Manage Health</span>
-            </h1>
-            <p className="text-xl text-text-muted mb-12">
-              CareLoop bridges the gap between patients, families, and doctors with an all-in-one platform for recovery tracking, health records, and seamless communication.
-            </p>
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-              <button 
-                onClick={() => openAuthModal('register')}
-                className="w-full sm:w-auto px-10 py-5 bg-primary text-white font-bold rounded-[2rem] shadow-2xl shadow-primary/30 hover:bg-primary-dark hover:-translate-y-1 transition-all flex items-center justify-center gap-2 group"
-              >
-                Get Started Free
-                <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
-              </button>
-              <button className="w-full sm:w-auto px-10 py-5 bg-white text-text-primary font-bold rounded-[2rem] border-2 border-gray-100 hover:border-primary transition-all">
-                Watch Demo
-              </button>
+            <div className="relative hidden lg:block">
+              <div className="absolute -inset-4 bg-primary/20 blur-[100px] rounded-full" />
+              <img 
+                src="https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?auto=format&fit=crop&q=80&w=2000" 
+                alt="Healthcare Innovation" 
+                className="relative rounded-[3rem] shadow-2xl border border-white/20 object-cover aspect-[4/3]"
+              />
+              <div className="absolute -bottom-10 -left-10 bg-white p-6 rounded-3xl shadow-xl border border-gray-100 animate-bounce-slow">
+                <div className="flex items-center gap-4">
+                  <div className="w-12 h-12 bg-success/10 text-success rounded-2xl flex items-center justify-center">
+                    <Activity className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold text-text-muted uppercase">Live Status</p>
+                    <p className="text-lg font-black text-text-primary">98% Recovery Rate</p>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -50,7 +68,7 @@ const Home = () => {
             <h2 className="text-sm font-bold text-primary uppercase tracking-[0.2em] mb-4">Core Features</h2>
             <h3 className="text-4xl font-extrabold text-text-primary">Everything you need in one place</h3>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
             {[
               {
                 icon: <Activity className="w-8 h-8" />,
@@ -66,14 +84,39 @@ const Home = () => {
                 icon: <MessageSquare className="w-8 h-8" />,
                 title: 'MindSpace',
                 desc: 'Mental health tools, mood tracking, and guided breathing exercises.'
+              },
+              {
+                icon: <Users className="w-8 h-8" />,
+                title: 'Find Doctor',
+                desc: 'Search and connect with top specialists based on your specific needs.'
+              },
+              {
+                icon: <Zap className="w-8 h-8" />,
+                title: 'Live Queue',
+                desc: 'Real-time appointment tracking to save your valuable time.'
+              },
+              {
+                icon: <Lock className="w-8 h-8" />,
+                title: 'Digital RX',
+                desc: 'Access and manage your prescriptions securely from any device.'
+              },
+              {
+                icon: <Globe className="w-8 h-8" />,
+                title: 'TeleHealth',
+                desc: 'Consult with doctors from the comfort of your home via video calls.'
+              },
+              {
+                icon: <Heart className="w-8 h-8" />,
+                title: 'Health Insights',
+                desc: 'Data-driven analytics to understand your health trends and progress.'
               }
             ].map((feature, i) => (
-              <div key={i} className="p-10 rounded-[3rem] bg-background border border-gray-50 hover:border-primary/20 hover:shadow-xl transition-all group">
-                <div className="w-16 h-16 bg-white rounded-2xl flex items-center justify-center text-primary mb-8 shadow-sm group-hover:scale-110 transition-transform">
+              <div key={i} className="p-8 rounded-[2.5rem] bg-background border border-gray-50 hover:border-primary/20 hover:shadow-xl transition-all group">
+                <div className="w-14 h-14 bg-white rounded-2xl flex items-center justify-center text-primary mb-6 shadow-sm group-hover:scale-110 transition-transform">
                   {feature.icon}
                 </div>
-                <h4 className="text-xl font-bold text-text-primary mb-4">{feature.title}</h4>
-                <p className="text-text-muted leading-relaxed">{feature.desc}</p>
+                <h4 className="text-lg font-bold text-text-primary mb-3">{feature.title}</h4>
+                <p className="text-sm text-text-muted leading-relaxed">{feature.desc}</p>
               </div>
             ))}
           </div>

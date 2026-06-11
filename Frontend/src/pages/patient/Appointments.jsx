@@ -1,57 +1,89 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Calendar, Clock, ChevronRight, User, AlertCircle, CheckCircle2, XCircle, Info } from 'lucide-react';
 
 const Appointments = () => {
   const [activeTab, setActiveTab] = useState('upcoming');
+  const [appointments, setAppointments] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const navigate = useNavigate();
 
-  const appointments = [
-    {
-      id: 1,
-      doctor: 'Dr. Sarah Smith',
-      specialty: 'Cardiologist',
-      date: 'Oct 24, 2025',
-      time: '10:30 AM',
-      status: 'Scheduled',
-      queue: 3,
-      isSoon: true,
-      formSubmitted: false,
-    },
-    {
-      id: 2,
-      doctor: 'Dr. James Wilson',
-      specialty: 'Dermatologist',
-      date: 'Oct 28, 2025',
-      time: '02:00 PM',
-      status: 'Scheduled',
-      queue: 0,
-      isSoon: false,
-      formSubmitted: true,
-    },
-    {
-      id: 3,
-      doctor: 'Dr. Emily Chen',
-      specialty: 'General Physician',
-      date: 'Oct 15, 2025',
-      time: '11:00 AM',
-      status: 'Attended',
-      queue: 0,
-      isSoon: false,
-      formSubmitted: true,
-      isPast: true,
-    },
-  ];
+  const fetchAppointments = async () => {
+    try {
+      const user = JSON.parse(localStorage.getItem('user'));
+      const token = user?.token;
+      if (!token) return;
 
-  const filteredAppointments = appointments.filter(a => activeTab === 'upcoming' ? !a.isPast : a.isPast);
+      const res = await fetch('http://localhost:5000/api/patient/appointments', {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setAppointments(data);
+      }
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const cancelAppointment = async (apptId) => {
+    if (!window.confirm('Are you sure you want to cancel this appointment?')) return;
+    try {
+      const user = JSON.parse(localStorage.getItem('user'));
+      const token = user?.token;
+      if (!token) return;
+
+      const res = await fetch(`http://localhost:5000/api/patient/appointments/${apptId}/cancel`, {
+        method: 'PUT',
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      });
+      if (res.ok) {
+        alert('Appointment cancelled successfully.');
+        fetchAppointments();
+      } else {
+        alert('Failed to cancel appointment.');
+      }
+    } catch (err) {
+      console.error(err);
+      alert('Error cancelling appointment.');
+    }
+  };
+
+  useEffect(() => {
+    fetchAppointments();
+  }, []);
 
   const getStatusStyle = (status) => {
     switch (status) {
+      case 'Confirmed':
       case 'Scheduled': return 'bg-blue-50 text-blue-600 border-blue-100';
-      case 'Attended': return 'bg-success/10 text-success border-success/20';
-      case 'No-Show': return 'bg-warning/10 text-warning border-warning/20';
+      case 'Pending': return 'bg-amber-50 text-amber-600 border-amber-100';
+      case 'Attended':
+      case 'Completed': return 'bg-success/10 text-success border-success/20';
+      case 'No-Show':
+      case 'Missed':
       case 'Cancelled': return 'bg-rose-50 text-rose-600 border-rose-100';
       default: return 'bg-gray-50 text-gray-600 border-gray-100';
     }
   };
+
+  const isPastAppointment = (appt) => {
+    if (appt.status === 'Completed' || appt.status === 'Attended' || appt.status === 'Cancelled') {
+      return true;
+    }
+    const apptDate = new Date(appt.date);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    return apptDate < today;
+  };
+
+  const filteredAppointments = appointments.filter(a => 
+    activeTab === 'upcoming' ? !isPastAppointment(a) : isPastAppointment(a)
+  );
 
   return (
     <div className="p-6 lg:p-10 bg-background min-h-screen">
@@ -62,7 +94,10 @@ const Appointments = () => {
             <h1 className="text-3xl font-bold text-text-primary mb-2">My Appointments</h1>
             <p className="text-text-muted">Manage your bookings and view your consultation history.</p>
           </div>
-          <button className="px-8 py-3 bg-primary text-white font-bold rounded-xl hover:bg-primary/90 transition-all shadow-lg shadow-primary/20">
+          <button 
+            onClick={() => navigate('/patient/find-doctor')}
+            className="px-8 py-3 bg-primary text-white font-bold rounded-xl hover:bg-primary/90 transition-all shadow-lg shadow-primary/20"
+          >
             Book New Appointment
           </button>
         </div>
@@ -82,9 +117,11 @@ const Appointments = () => {
 
         {/* List */}
         <div className="space-y-6">
-          {filteredAppointments.length > 0 ? (
+          {loading ? (
+            <div className="text-center py-20">Loading appointments...</div>
+          ) : filteredAppointments.length > 0 ? (
             filteredAppointments.map((appt) => (
-              <div key={appt.id} className="group bg-white p-6 md:p-8 rounded-[2rem] border border-gray-100 shadow-sm hover:shadow-xl hover:shadow-primary/5 transition-all">
+              <div key={appt._id} className="group bg-white p-6 md:p-8 rounded-[2rem] border border-gray-100 shadow-sm hover:shadow-xl hover:shadow-primary/5 transition-all">
                 <div className="flex flex-col md:flex-row justify-between gap-8">
                   {/* Info */}
                   <div className="flex-1 flex gap-6">
@@ -98,12 +135,12 @@ const Appointments = () => {
                           {appt.status}
                         </span>
                       </div>
-                      <p className="text-primary font-semibold mb-4 text-sm">{appt.specialty}</p>
+                      <p className="text-primary font-semibold mb-4 text-sm">{appt.specialty || 'General Practitioner'}</p>
                       
                       <div className="flex flex-wrap gap-4">
                         <div className="flex items-center gap-2 text-sm text-text-muted">
                           <Calendar className="w-4 h-4 text-primary" />
-                          {appt.date}
+                          {new Date(appt.date).toLocaleDateString()}
                         </div>
                         <div className="flex items-center gap-2 text-sm text-text-muted">
                           <Clock className="w-4 h-4 text-primary" />
@@ -115,36 +152,19 @@ const Appointments = () => {
 
                   {/* Status/Actions */}
                   <div className="md:w-64 space-y-4">
-                    {appt.isSoon && !appt.isPast && (
-                      <div className="p-3 bg-amber-50 text-amber-700 rounded-xl border border-amber-100 flex items-center gap-3 animate-pulse">
-                        <AlertCircle className="w-5 h-5 shrink-0" />
-                        <span className="text-xs font-bold leading-tight">Appointment starts in less than 24 hours!</span>
-                      </div>
-                    )}
-                    
-                    {appt.queue > 0 && !appt.isPast && (
-                      <div className="p-3 bg-primary/5 text-primary rounded-xl border border-primary/10 flex items-center gap-3">
-                        <div className="w-8 h-8 bg-primary text-white rounded-lg flex items-center justify-center font-bold text-sm">
-                          {appt.queue}
-                        </div>
-                        <span className="text-xs font-bold leading-tight">You are currently {appt.queue === 1 ? '1st' : appt.queue === 2 ? '2nd' : '3rd'} in the live queue.</span>
-                      </div>
-                    )}
-
-                    {!appt.formSubmitted && !appt.isPast && (
-                      <button className="w-full py-3 bg-secondary text-white font-bold rounded-xl text-sm flex items-center justify-center gap-2 hover:bg-secondary/90 transition-all">
-                        <Info className="w-4 h-4" />
-                        Fill Symptom Form
+                    <div className="flex flex-col gap-2">
+                      <button 
+                        onClick={() => navigate('/patient/find-doctor')}
+                        className="w-full py-3 bg-gray-50 text-text-primary font-bold rounded-xl text-sm hover:bg-gray-100 transition-all text-center"
+                      >
+                        {isPastAppointment(appt) ? 'Rebook' : 'Reschedule'}
                       </button>
-                    )}
-
-                    <div className="flex gap-2">
-                      <button className="flex-1 py-3 bg-gray-50 text-text-primary font-bold rounded-xl text-sm hover:bg-gray-100 transition-all">
-                        {appt.isPast ? 'Rebook' : 'Reschedule'}
-                      </button>
-                      {!appt.isPast && (
-                        <button className="p-3 text-rose-500 hover:bg-rose-50 rounded-xl transition-all border border-transparent hover:border-rose-100">
-                          <XCircle className="w-5 h-5" />
+                      {!isPastAppointment(appt) && appt.status !== 'Cancelled' && (
+                        <button 
+                          onClick={() => cancelAppointment(appt._id)}
+                          className="w-full py-3 bg-rose-50 text-rose-600 font-bold rounded-xl text-sm hover:bg-rose-100 transition-all text-center"
+                        >
+                          Cancel Appointment
                         </button>
                       )}
                     </div>
@@ -159,7 +179,10 @@ const Appointments = () => {
               </div>
               <h3 className="text-xl font-bold text-text-primary mb-2">No {activeTab} appointments</h3>
               <p className="text-text-muted mb-8">You haven't booked any medical consultations yet.</p>
-              <button className="px-8 py-3 bg-primary text-white font-bold rounded-xl shadow-lg">
+              <button 
+                onClick={() => navigate('/patient/find-doctor')}
+                className="px-8 py-3 bg-primary text-white font-bold rounded-xl shadow-lg"
+              >
                 Book One Now
               </button>
             </div>

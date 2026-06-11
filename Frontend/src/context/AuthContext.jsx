@@ -29,15 +29,29 @@ export const AuthProvider = ({ children }) => {
     setIsAuthModalOpen(false);
   };
 
-  const login = (userData) => {
-    // If admin enters their email, force admin role
-    if (userData.email === 'admin@careloop.com') {
-      userData.role = 'admin';
+  const login = async (userData) => {
+    try {
+      const response = await fetch('http://localhost:5000/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(userData),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || 'Login failed');
+      }
+
+      setUser(data);
+      setIsLoggedIn(true);
+      localStorage.setItem('user', JSON.stringify(data));
+      closeAuthModal();
+      return data;
+    } catch (error) {
+      console.error('Login error:', error);
+      throw error;
     }
-    setUser(userData);
-    setIsLoggedIn(true);
-    localStorage.setItem('user', JSON.stringify(userData));
-    closeAuthModal();
   };
 
   const logout = () => {
@@ -46,16 +60,42 @@ export const AuthProvider = ({ children }) => {
     localStorage.removeItem('user');
   };
 
-  const register = (userData) => {
-    setUser(userData);
-    setIsLoggedIn(true);
-    localStorage.setItem('user', JSON.stringify(userData));
-    closeAuthModal();
+  const register = async (userData) => {
+    try {
+      const response = await fetch('http://localhost:5000/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(userData),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || 'Registration failed');
+      }
+
+      setUser(data);
+      setIsLoggedIn(true);
+      localStorage.setItem('user', JSON.stringify(data));
+      closeAuthModal();
+      return data;
+    } catch (error) {
+      console.error('Registration error:', error);
+      throw error;
+    }
+  };
+
+  const updateUser = (updatedData) => {
+    setUser(prevUser => {
+      const newUser = { ...prevUser, ...updatedData };
+      localStorage.setItem('user', JSON.stringify(newUser));
+      return newUser;
+    });
   };
 
   return (
     <AuthContext.Provider value={{ 
-      user, isLoggedIn, login, logout, register,
+      user, isLoggedIn, login, logout, register, updateUser,
       isAuthModalOpen, authMode, openAuthModal, closeAuthModal
     }}>
       {children}

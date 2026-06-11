@@ -4,34 +4,44 @@ import { Shield, Zap, Heart, Activity, Lock, Users } from 'lucide-react';
 const Features = () => {
   const features = [
     {
-      icon: <Shield className="w-8 h-8 text-primary" />,
-      title: "Health Vault",
-      description: "Secure, encrypted storage for all your medical records. You control who sees your data."
+      icon: <Activity className="w-8 h-8 text-primary" />,
+      title: "Recovery Tracker",
+      description: "Intelligent checklist and progress visualization for your healing journey."
     },
     {
-      icon: <Zap className="w-8 h-8 text-accent" />,
-      title: "Instant Booking",
-      description: "Book appointments with top specialists in seconds, with real-time availability updates."
+      icon: <Shield className="w-8 h-8 text-secondary" />,
+      title: "Health Vault",
+      description: "Secure, encrypted storage for all your medical records and lab reports."
     },
     {
       icon: <Heart className="w-8 h-8 text-rose-500" />,
-      title: "Care Monitoring",
-      description: "Track your recovery progress with smart logs and automated health alerts."
+      title: "MindSpace",
+      description: "Mental health tools, mood tracking, and guided breathing exercises."
     },
     {
-      icon: <Activity className="w-8 h-8 text-success" />,
-      title: "Smart Insights",
-      description: "AI-powered analytics to help you understand your health trends over time."
+      icon: <Users className="w-8 h-8 text-accent" />,
+      title: "Find Doctor",
+      description: "Search and connect with top specialists based on your specific needs."
+    },
+    {
+      icon: <Zap className="w-8 h-8 text-warning" />,
+      title: "Live Queue",
+      description: "Real-time appointment tracking to save your valuable time at the clinic."
     },
     {
       icon: <Lock className="w-8 h-8 text-primary" />,
-      title: "Private Consultations",
-      description: "Secure video calls and messaging for private discussions with your doctors."
+      title: "Digital RX",
+      description: "Access and manage your prescriptions securely from any device."
     },
     {
-      icon: <Users className="w-8 h-8 text-secondary" />,
-      title: "Family Care",
-      description: "Manage health records and appointments for your entire family from one account."
+      icon: <Shield className="w-8 h-8 text-success" />,
+      title: "TeleHealth",
+      description: "Consult with doctors from the comfort of your home via video calls."
+    },
+    {
+      icon: <Activity className="w-8 h-8 text-primary" />,
+      title: "Health Insights",
+      description: "Data-driven analytics to understand your health trends and progress."
     }
   ];
 

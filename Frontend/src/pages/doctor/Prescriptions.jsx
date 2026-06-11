@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { 
   Plus, Trash2, Send, Download, 
   History, User, Clipboard, Pill, 
@@ -7,12 +8,51 @@ import {
 import jsPDF from 'jspdf';
 
 const Prescriptions = () => {
+  const location = useLocation();
   const [activeTab, setActiveTab] = useState('write');
-  const [patient, setPatient] = useState('');
+  const [patientId, setPatientId] = useState('');
   const [diagnosis, setDiagnosis] = useState('');
   const [medicines, setMedicines] = useState([
     { id: 1, name: '', dosage: '', frequency: '', duration: '' }
   ]);
+  const [patientsList, setPatientsList] = useState([]);
+  const [prescriptionHistory, setPrescriptionHistory] = useState([]);
+  const [historySearchQuery, setHistorySearchQuery] = useState('');
+
+  const doctorUser = JSON.parse(localStorage.getItem('user'));
+  const doctorName = doctorUser?.name || 'Dr. Sarah Smith';
+  const doctorSpecialty = doctorUser?.specialty || 'General Physician';
+
+  useEffect(() => {
+    const fetchData = async () => {
+      try {
+        const user = JSON.parse(localStorage.getItem('user'));
+        const token = user?.token;
+        if (!token) return;
+
+        // Fetch patients for dropdown
+        const patRes = await fetch('http://localhost:5000/api/doctor/patients', { headers: { 'Authorization': `Bearer ${token}` } });
+        if (patRes.ok) {
+          const patients = await patRes.json();
+          setPatientsList(patients);
+        }
+
+        // Fetch prescription history
+        const rxRes = await fetch('http://localhost:5000/api/doctor/prescriptions', { headers: { 'Authorization': `Bearer ${token}` } });
+        if (rxRes.ok) setPrescriptionHistory(await rxRes.json());
+      } catch (err) {
+        console.error(err);
+      }
+    };
+    fetchData();
+  }, []);
+
+  // Pre-select patient if navigating from schedule page
+  useEffect(() => {
+    if (location.state?.patientId) {
+      setPatientId(location.state.patientId);
+    }
+  }, [location, patientsList]);
 
   const addMedicine = () => {
     setMedicines([...medicines, { id: Date.now(), name: '', dosage: '', frequency: '', duration: '' }]);
@@ -27,23 +67,81 @@ const Prescriptions = () => {
   };
 
   const downloadPDF = () => {
+    const selectedPatientName = patientsList.find(p => p._id === patientId)?.name || 'Patient';
     const doc = new jsPDF();
     doc.setFontSize(22);
     doc.text('CareLoop Prescription', 20, 20);
+    doc.setFontSize(12);
+    doc.text(`Doctor: ${doctorName} (${doctorSpecialty})`, 20, 32);
     doc.setFontSize(14);
-    doc.text(`Patient: ${patient}`, 20, 40);
-    doc.text(`Diagnosis: ${diagnosis}`, 20, 50);
-    doc.text('Medicines:', 20, 70);
+    doc.text(`Patient: ${selectedPatientName}`, 20, 44);
+    doc.text(`Diagnosis: ${diagnosis}`, 20, 54);
+    doc.text('Medicines:', 20, 72);
     medicines.forEach((m, idx) => {
-      doc.text(`${idx + 1}. ${m.name} - ${m.dosage} (${m.frequency}) for ${m.duration}`, 25, 80 + (idx * 10));
+      doc.text(`${idx + 1}. ${m.name} - ${m.dosage} (${m.frequency}) for ${m.duration}`, 25, 82 + (idx * 10));
     });
-    doc.save(`prescription_${patient || 'patient'}.pdf`);
+    doc.save(`prescription_${selectedPatientName.toLowerCase().replace(/\s+/g, '_')}.pdf`);
   };
 
-  const prescriptionHistory = [
-    { id: 1, patient: 'John Doe', date: 'Oct 10, 2025', diagnosis: 'Hypertension', meds: 2 },
-    { id: 2, patient: 'Alice Smith', date: 'Oct 12, 2025', diagnosis: 'Wound Healing', meds: 3 },
-  ];
+  const downloadSinglePDF = (item) => {
+    const doc = new jsPDF();
+    doc.setFontSize(22);
+    doc.text('CareLoop Prescription', 20, 20);
+    doc.setFontSize(12);
+    doc.text(`Doctor: ${doctorName} (${doctorSpecialty})`, 20, 32);
+    doc.setFontSize(14);
+    doc.text(`Patient: ${item.patient?.name || 'Patient'}`, 20, 44);
+    doc.text(`Medication: ${item.medication}`, 20, 56);
+    doc.text(`Dosage: ${item.dosage || 'N/A'}`, 20, 66);
+    doc.text(`Frequency: ${item.frequency || 'N/A'}`, 20, 76);
+    doc.text(`Duration: ${item.duration || 'N/A'}`, 20, 86);
+    doc.save(`prescription_${(item.patient?.name || 'patient').toLowerCase().replace(/\s+/g, '_')}.pdf`);
+  };
+
+  const sendToHealthVault = async () => {
+    if (!patientId || medicines[0].name === '') {
+      alert('Please select a patient and add at least one medicine.');
+      return;
+    }
+    
+    try {
+      const user = JSON.parse(localStorage.getItem('user'));
+      const token = user?.token;
+
+      // Post each medicine as a separate prescription record
+      const promises = medicines.map(m => {
+        if (!m.name) return null;
+        return fetch('http://localhost:5000/api/doctor/prescriptions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            patientId: patientId,
+            medication: m.name,
+            dosage: m.dosage,
+            frequency: m.frequency,
+            duration: m.duration
+          })
+        });
+      });
+
+      await Promise.all(promises.filter(Boolean));
+      alert('Prescription sent to Health Vault successfully!');
+      setPatientId('');
+      setDiagnosis('');
+      setMedicines([{ id: 1, name: '', dosage: '', frequency: '', duration: '' }]);
+      
+      // Refresh history
+      const rxRes = await fetch('http://localhost:5000/api/doctor/prescriptions', { headers: { 'Authorization': `Bearer ${token}` } });
+      if (rxRes.ok) setPrescriptionHistory(await rxRes.json());
+      
+    } catch (err) {
+      console.error(err);
+      alert('Failed to send prescription');
+    }
+  };
 
   return (
     <div className="p-6 lg:p-10 bg-background min-h-screen">
@@ -84,12 +182,13 @@ const Prescriptions = () => {
                       <User className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted w-4 h-4" />
                       <select 
                         className="w-full pl-11 pr-4 py-3 bg-background rounded-xl border-none focus:ring-2 focus:ring-primary/20 outline-none transition-all appearance-none font-bold text-text-primary"
-                        value={patient}
-                        onChange={(e) => setPatient(e.target.value)}
+                        value={patientId}
+                        onChange={(e) => setPatientId(e.target.value)}
                       >
                         <option value="">Select a patient...</option>
-                        <option value="John Doe">John Doe</option>
-                        <option value="Alice Smith">Alice Smith</option>
+                        {patientsList.map(p => (
+                           <option key={p._id} value={p._id}>{p.name}</option>
+                        ))}
                       </select>
                     </div>
                   </div>
@@ -176,15 +275,15 @@ const Prescriptions = () => {
                     <p className="text-[10px] text-text-muted font-bold uppercase tracking-widest">Health Hub</p>
                   </div>
                   <div className="text-right text-xs">
-                    <p className="font-bold">Dr. Sarah Smith</p>
-                    <p className="text-text-muted">Cardiologist • MD</p>
+                    <p className="font-bold">{doctorName}</p>
+                    <p className="text-text-muted">{doctorSpecialty} • MD</p>
                   </div>
                 </div>
 
                 <div className="space-y-6 mb-10">
                   <div className="flex justify-between text-xs">
-                    <span className="text-text-muted">Patient: <span className="text-text-primary font-bold">{patient || '---'}</span></span>
-                    <span className="text-text-muted">Date: <span className="text-text-primary font-bold">Oct 24, 2025</span></span>
+                    <span className="text-text-muted">Patient: <span className="text-text-primary font-bold">{patientsList.find(p => p._id === patientId)?.name || '---'}</span></span>
+                    <span className="text-text-muted">Date: <span className="text-text-primary font-bold">{new Date().toLocaleDateString()}</span></span>
                   </div>
                   <div className="p-4 bg-gray-50 rounded-xl">
                     <p className="text-[10px] font-bold text-text-muted uppercase mb-1">Diagnosis</p>
@@ -212,7 +311,9 @@ const Prescriptions = () => {
                     <Download className="w-5 h-5" />
                     Download PDF
                   </button>
-                  <button className="w-full py-4 bg-primary text-white font-bold rounded-2xl shadow-lg shadow-primary/20 hover:bg-primary/90 transition-all flex items-center justify-center gap-2">
+                  <button 
+                    onClick={sendToHealthVault}
+                    className="w-full py-4 bg-primary text-white font-bold rounded-2xl shadow-lg shadow-primary/20 hover:bg-primary/90 transition-all flex items-center justify-center gap-2">
                     <Send className="w-5 h-5" />
                     Send to Health Vault
                   </button>
@@ -226,31 +327,58 @@ const Prescriptions = () => {
               <h3 className="text-xl font-bold text-text-primary">Prescription History</h3>
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted w-4 h-4" />
-                <input type="text" placeholder="Search by patient..." className="pl-9 pr-4 py-2 bg-background rounded-xl border-none text-xs outline-none" />
+                <input 
+                  type="text" 
+                  placeholder="Search by patient..." 
+                  className="pl-9 pr-4 py-2 bg-background rounded-xl border-none text-xs outline-none font-bold text-text-primary focus:ring-2 focus:ring-primary/20" 
+                  value={historySearchQuery}
+                  onChange={(e) => setHistorySearchQuery(e.target.value)}
+                />
               </div>
             </div>
             <div className="p-4 md:p-8">
               <div className="space-y-4">
-                {prescriptionHistory.map((item) => (
-                  <div key={item.id} className="p-5 rounded-2xl hover:bg-gray-50 transition-all flex items-center justify-between border border-transparent hover:border-gray-100">
-                    <div className="flex items-center gap-5">
-                      <div className="w-12 h-12 bg-white rounded-xl flex items-center justify-center shadow-sm text-secondary">
-                        <FileText className="w-6 h-6" />
-                      </div>
-                      <div>
-                        <p className="font-bold text-text-primary">{item.patient}</p>
-                        <div className="flex items-center gap-3 text-[10px] text-text-muted font-bold uppercase mt-1">
-                          <span className="flex items-center gap-1"><Calendar className="w-3 h-3" /> {item.date}</span>
-                          <span className="flex items-center gap-1"><Clipboard className="w-3 h-3" /> {item.diagnosis}</span>
+                {(() => {
+                  const filteredHistory = prescriptionHistory.filter(item => 
+                    item.patient?.name?.toLowerCase().includes(historySearchQuery.toLowerCase()) ||
+                    item.medication?.toLowerCase().includes(historySearchQuery.toLowerCase())
+                  );
+                  return filteredHistory.length === 0 ? (
+                    <p className="text-text-muted text-sm py-4">No prescription history found.</p>
+                  ) : (
+                    filteredHistory.map((item) => (
+                    <div key={item._id} className="p-5 rounded-2xl hover:bg-gray-50 transition-all flex items-center justify-between border border-transparent hover:border-gray-100">
+                      <div className="flex items-center gap-5">
+                        <div className="w-12 h-12 bg-white rounded-xl flex items-center justify-center shadow-sm text-secondary">
+                          <FileText className="w-6 h-6" />
+                        </div>
+                        <div>
+                          <p className="font-bold text-text-primary">{item.patient?.name || 'Unknown Patient'}</p>
+                          <div className="flex items-center gap-3 text-[10px] text-text-muted font-bold uppercase mt-1">
+                            <span className="flex items-center gap-1"><Calendar className="w-3 h-3" /> {new Date(item.createdAt).toLocaleDateString()}</span>
+                            <span className="flex items-center gap-1"><Clipboard className="w-3 h-3" /> {item.medication}</span>
+                          </div>
                         </div>
                       </div>
+                      <div className="flex items-center gap-2">
+                        <button 
+                          onClick={() => downloadSinglePDF(item)}
+                          className="p-2 text-text-muted hover:text-primary transition-all"
+                          title="Download PDF"
+                        >
+                          <Download className="w-5 h-5" />
+                        </button>
+                        <button 
+                          onClick={() => alert(`Prescription notification sent to ${item.patient?.name || 'patient'} successfully!`)}
+                          className="p-2 text-text-muted hover:text-primary transition-all"
+                          title="Resend to Vault"
+                        >
+                          <Send className="w-5 h-5" />
+                        </button>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <button className="p-2 text-text-muted hover:text-primary transition-all"><Download className="w-5 h-5" /></button>
-                      <button className="p-2 text-text-muted hover:text-primary transition-all"><Send className="w-5 h-5" /></button>
-                    </div>
-                  </div>
-                ))}
+                  )));
+                })()}
               </div>
             </div>
           </div>

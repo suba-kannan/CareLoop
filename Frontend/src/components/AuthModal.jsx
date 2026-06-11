@@ -7,6 +7,8 @@ const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
   const [mode, setMode] = useState(initialMode);
   const [role, setRole] = useState('patient');
   const [showPassword, setShowPassword] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState('');
   const [formData, setFormData] = useState({
     email: '',
     password: '',
@@ -18,21 +20,38 @@ const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    setError('');
+    setIsLoading(true);
     const userData = { ...formData, role };
     
-    if (mode === 'login') {
-      login(userData);
-    } else {
-      register(userData);
-    }
+    try {
+      let loggedInUser;
+      if (mode === 'login') {
+        loggedInUser = await login(userData);
+      } else {
+        loggedInUser = await register(userData);
+      }
 
-    // Redirect based on role
-    onClose();
-    if (role === 'patient') navigate('/patient/dashboard');
-    else if (role === 'doctor') navigate('/doctor/dashboard');
-    else if (role === 'admin') navigate('/admin/dashboard');
+      // Redirect based on actual returned user role from backend
+      onClose();
+      if (loggedInUser.role === 'patient') {
+        navigate('/patient/dashboard');
+      } else if (loggedInUser.role === 'doctor') {
+        if (!loggedInUser.licenseNumber) {
+          navigate('/doctor/setup');
+        } else {
+          navigate('/doctor/dashboard');
+        }
+      } else if (loggedInUser.role === 'admin') {
+        navigate('/admin/dashboard');
+      }
+    } catch (err) {
+      setError(err.message || 'An error occurred during authentication.');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const roles = [
@@ -42,7 +61,7 @@ const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-300">
-      <div className="bg-white w-full max-w-md rounded-[2.5rem] shadow-2xl relative overflow-hidden animate-in zoom-in-95 duration-300">
+      <div className="bg-white w-full max-w-md rounded-[2.5rem] shadow-2xl relative overflow-hidden animate-in zoom-in-95 duration-300 max-h-[90vh] flex flex-col">
         {/* Close Button */}
         <button 
           onClick={onClose}
@@ -51,7 +70,7 @@ const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
           <X className="w-6 h-6 text-text-muted" />
         </button>
 
-        <div className="p-8 md:p-12">
+        <div className="p-8 md:p-12 overflow-y-auto custom-scrollbar">
           {/* Header */}
           <div className="text-center mb-8">
             <h2 className="text-3xl font-extrabold text-text-primary mb-2">
@@ -80,11 +99,17 @@ const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
             </button>
           </div>
 
+          {error && (
+            <div className="mb-6 p-3 bg-rose-50 border border-rose-200 text-rose-600 rounded-xl text-sm font-semibold">
+              {error}
+            </div>
+          )}
+
           <form onSubmit={handleSubmit} className="space-y-6">
             {/* Role Selection */}
             <div className="space-y-3">
               <label className="text-xs font-bold text-text-primary uppercase tracking-widest px-1">I am a:</label>
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 gap-3">
                 {roles.map((r) => (
                   <button
                     key={r.id}
@@ -155,9 +180,10 @@ const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
 
             <button
               type="submit"
-              className="w-full py-4 bg-primary text-white font-bold rounded-2xl shadow-xl shadow-primary/20 hover:bg-primary-dark transition-all transform hover:-translate-y-0.5 active:translate-y-0"
+              disabled={isLoading}
+              className="w-full py-4 bg-primary text-white font-bold rounded-2xl shadow-xl shadow-primary/20 hover:bg-primary-dark transition-all transform hover:-translate-y-0.5 active:translate-y-0 disabled:opacity-70 disabled:cursor-not-allowed"
             >
-              {mode === 'login' ? 'Sign In' : 'Create Account'}
+              {isLoading ? 'Processing...' : (mode === 'login' ? 'Sign In' : 'Create Account')}
             </button>
           </form>
 
